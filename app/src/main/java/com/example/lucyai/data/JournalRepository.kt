@@ -249,31 +249,87 @@ class JournalRepository(context: Context? = null) {
         }
     }
 
-    fun evaluateCredibility(title: String, doi: String, category: String = "", userCredibility: String = ""): String {
-        if (userCredibility.isNotBlank() && userCredibility != "SINTA 2") {
+    fun evaluateCredibility(
+        title: String,
+        doi: String,
+        category: String = "",
+        userCredibility: String = "",
+        venueName: String = "",
+        isCoreSource: Boolean = false,
+        isInDoaj: Boolean = false
+    ): String {
+        if (userCredibility.isNotBlank() && userCredibility != "AUTO") {
             return userCredibility
         }
-        val clean = "$title $doi $category".uppercase()
+        val clean = "$title$doi $category$venueName".uppercase()
 
-        if (clean.contains("SINTA 5")) return "SINTA 5"
-        if (clean.contains("SINTA 6")) return "SINTA 6"
-        if (clean.contains("SINTA 4")) return "SINTA 4"
-        if (clean.contains("SINTA 3")) return "SINTA 3"
-        if (clean.contains("SINTA 1")) return "SINTA 1"
-        if (clean.contains("SINTA 2")) return "SINTA 2"
+        // 1. Explicit SINTA 1 - 6 detection
+        when {
+            clean.contains("SINTA 1") || clean.contains("S1 ") -> return "SINTA 1"
+            clean.contains("SINTA 2") || clean.contains("S2 ") -> return "SINTA 2"
+            clean.contains("SINTA 3") || clean.contains("S3 ") -> return "SINTA 3"
+            clean.contains("SINTA 4") || clean.contains("S4 ") -> return "SINTA 4"
+            clean.contains("SINTA 5") || clean.contains("S5 ") -> return "SINTA 5"
+            clean.contains("SINTA 6") || clean.contains("S6 ") -> return "SINTA 6"
+        }
 
-        if (clean.contains("IEEE TRANSACTIONS") || clean.contains("NATURE") || clean.contains("CELL PRESS") || clean.contains("SPRINGER LINK") || clean.contains("ELSEVIER JOURNAL") || clean.contains("ACM DIGITAL")) {
+        // 2. Explicit Scopus Quartile detection
+        when {
+            clean.contains("SCOPUS Q1") || clean.contains("Q1") -> return "SCOPUS Q1"
+            clean.contains("SCOPUS Q2") || clean.contains("Q2") -> return "SCOPUS Q2"
+            clean.contains("SCOPUS Q3") || clean.contains("Q3") -> return "SCOPUS Q3"
+            clean.contains("SCOPUS Q4") || clean.contains("Q4") -> return "SCOPUS Q4"
+        }
+
+        // 3. Top-tier Scopus Q1 Publishers & Journals
+        val scopusQ1Keywords = listOf(
+            "IEEE TRANSACTIONS", "IEEE ACCESS", "IEEE JOURNAL", "ACM TRANSACTIONS",
+            "NATURE", "SCIENCE", "CELL PRESS", "LANCET", "NEJM",
+            "ELSEVIER", "SCIENCE DIRECT", "SCIENCEDIRECT", "SPRINGER",
+            "WILEY", "OXFORD UNIVERSITY PRESS", "CAMBRIDGE UNIVERSITY PRESS",
+            "TAYLOR & FRANCIS", "SAGE PUBLICATIONS", "JMIR"
+        )
+        if (scopusQ1Keywords.any { clean.contains(it) }) {
             return "SCOPUS Q1"
         }
-        if (clean.contains("MDPI") || clean.contains("PLOS ONE") || clean.contains("FRONTIERS IN")) {
+
+        // 4. Scopus Q2 Publishers & Indexed Proceedings
+        val scopusQ2Keywords = listOf(
+            "MDPI", "PLOS ONE", "FRONTIERS IN", "PEERJ", "BMC ",
+            "IOP CONFERENCE", "LECTURE NOTES IN COMPUTER SCIENCE", "LNCS",
+            "PROCEDIA COMPUTER SCIENCE", "TELKOMNIKA", "IJEEI", "IJASEIT", "IJECE"
+        )
+        if (scopusQ2Keywords.any { clean.contains(it) }) {
             return "SCOPUS Q2"
+        }
+
+        // 5. Well-known Indonesian SINTA 1 & SINTA 2 Journals
+        val sinta1And2Journals = listOf(
+            "JURNAL ILMU KOMPUTER DAN INFORMASI", "JIKI",
+            "REGISTER JURNAL", "KINETIK", "LONTAR KOMPUTER",
+            "JURNAL TEKNOLOGI DAN SISTEM KOMPUTER", "JTSISKOM",
+            "JURNAL RESTI", "IJCCS", "JURNAL SISTEM INFORMASI",
+            "JURNAL PENDIDIKAN IPA INDONESIA", "INDONESIAN JOURNAL OF CHEMISTRY",
+            "MAKARA JOURNAL", "GADJAH MADA INTERNATIONAL JOURNAL"
+        )
+        if (sinta1And2Journals.any { clean.contains(it) }) {
+            return "SINTA 2"
+        }
+
+        // 6. OpenAlex Core / DOAJ & Indonesian DOI Prefix Checks
+        if (isCoreSource) return "SCOPUS Q2"
+        if (isInDoaj && (clean.contains("JURNAL") || clean.contains("INDONESIA") || doi.startsWith("10.1") || doi.startsWith("10.2") || doi.startsWith("10.3"))) {
+            return "SINTA 3"
+        }
+        if (clean.contains("JURNAL") || clean.contains("PROSIDING") || clean.contains("INDONESIA")) {
+            return "SINTA 4"
         }
 
         if (clean.contains("DI BAWAH STANDAR") || clean.contains("UNINDEXED")) {
             return "Di Bawah Standar"
         }
 
-        return "SINTA 5"
+        return if (doi.startsWith("10.")) "SCOPUS Q3" else "SINTA 5"
     }
 
     suspend fun addReferenceByDoi(doi: String, userEmail: String = "shaniaputriia@gmail.com"): Boolean {
@@ -299,7 +355,7 @@ class JournalRepository(context: Context? = null) {
                                 title = rawTitle,
                                 doi = cleanDoi,
                                 venueName = item.getVenueName()
-                                )
+                            )
                             addReference(rawTitle, author, year, true, userEmail, cred)
                             return@withContext true
                         }
@@ -323,7 +379,7 @@ class JournalRepository(context: Context? = null) {
                                 venueName = work.getVenueName(),
                                 isCoreSource = work.primaryLocation?.source?.isCore == true,
                                 isInDoaj = work.primaryLocation?.source?.isInDoaj == true
-                            ))
+                            )
                             addReference(title, author, year, true, userEmail, cred)
                             return@withContext true
                         }
@@ -356,468 +412,4 @@ class JournalRepository(context: Context? = null) {
                         trimmed.startsWith("title", ignoreCase = true) -> {
                             currentTitle = trimmed.substringAfter("=").replace("{", "").replace("}", "").replace(",", "").trim()
                         }
-                        trimmed.startsWith("author", ignoreCase = true) -> {
-                            currentAuthor = trimmed.substringAfter("=").replace("{", "").replace("}", "").replace(",", "").trim()
-                        }
-                        trimmed.startsWith("year", ignoreCase = true) -> {
-                            val yearStr = trimmed.substringAfter("=").replace("{", "").replace("}", "").replace(",", "").trim()
-                            currentYear = yearStr.toIntOrNull() ?: 2024
-                        }
-                    }
-
-                    if (currentTitle.isNotEmpty() && currentAuthor.isNotEmpty()) {
-                        entriesAdded.add(
-                            ReferenceEntity(
-                                id = UUID.randomUUID().toString(),
-                                userEmail = userEmail,
-                                title = currentTitle,
-                                author = currentAuthor,
-                                isCited = true,
-                                year = currentYear
-                            )
-                        )
-                        currentTitle = ""
-                        currentAuthor = ""
-                    }
-                }
-
-                if (entriesAdded.isNotEmpty()) {
-                    db?.referenceDao()?.insertAllReferences(entriesAdded)
-                }
-                entriesAdded.size
-            } catch (_: Throwable) {
-                0
-            }
-        }
-    }
-
-    // Recent Updates Flow from DB
-    fun getRecentUpdatesFlow(): Flow<List<JournalUpdate>>? {
-        return db?.journalUpdateDao()?.getAllUpdatesFlow()?.map { list ->
-            list.map { JournalUpdate(it.id, it.timeLabel, it.title, it.description, it.badgeText, it.isActionable) }
-        }
-    }
-
-    suspend fun addJournalUpdate(title: String, description: String, badgeText: String) {
-        withContext(Dispatchers.IO) {
-            try {
-                val entity = JournalUpdateEntity(
-                    id = UUID.randomUUID().toString(),
-                    timeLabel = "Baru Saja",
-                    title = title,
-                    description = description,
-                    badgeText = badgeText
-                )
-                db?.journalUpdateDao()?.insertUpdate(entity)
-            } catch (_: Throwable) {
-                // Safeguard
-            }
-        }
-    }
-
-    // Real OpenAlex & Crossref Google Scholar API Sync (Filtered to last 5 years: 2021-2026)
-    suspend fun syncOpenAlexScholar(query: String, userEmail: String = "shaniaputriia@gmail.com"): List<JournalEntry> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val cleanQuery = query.trim()
-
-                // Direct DOI Lookup Handler
-                if (cleanQuery.startsWith("10.") || cleanQuery.contains("doi.org/10.")) {
-                    val cleanDoi = cleanQuery.removePrefix("https://doi.org/").removePrefix("http://doi.org/")
-                    val doiResponse = runCatching { NetworkClient.crossrefService.getWorkByDoi(cleanDoi) }.getOrNull()
-                    if (doiResponse != null && doiResponse.isSuccessful) {
-                        val item = doiResponse.body()?.message?.items?.firstOrNull()
-                        if (item != null) {
-                            val title = item.getCleanTitle()
-                            val author = item.getAuthorsString()
-                            val year = item.getYear()
-                            val category = evaluateCategory(title, item.getCategoryName())
-                            val cred = evaluateCredibilityval cred = evaluateCredibility(
-                                title = title,
-                                doi = cleanDoi,
-                                category = category,
-                                venueName = item.getVenueName()
-                            )
-                            val entry = JournalEntry(
-                                id = UUID.randomUUID().toString(),
-                                title = title,
-                                author = author,
-                                doi = cleanDoi,
-                                category = category,
-                                year = year,
-                                statusText = "TERBIT",
-                                updateTime = "Terverifikasi DOI",
-                                language = "Indonesia / Inggris",
-                                credibilityIndex = cred
-                            )
-                            runCatching { db?.journalDao()?.insertJournal(entry.toEntity(userEmail)) }
-                            runCatching { addReference(title, author, year, true, userEmail, cred) }
-                            return@withContext listOf(entry)
-                        }
-                    }
-                }
-
-                // Try OpenAlex API
-                val openAlexResponse = runCatching { NetworkClient.openAlexService.searchWorks(query = cleanQuery.ifBlank { "Artificial Intelligence" }, perPage = 20) }.getOrNull()
-                if (openAlexResponse != null && openAlexResponse.isSuccessful) {
-                    val works = openAlexResponse.body()?.results ?: emptyList()
-                    val journals = works.mapNotNull { work ->
-                        val year = work.publicationYear ?: 2024
-                        if (year < 2020) return@mapNotNull null
-                        val title = work.getCleanTitle()
-                        val author = work.getAuthorsString()
-                        val doi = work.getCleanDoi()
-                        val category = evaluateCategory(title, work.getCategoryName())
-                        val cred = evaluateCredibility(
-                            title = title,
-                            doi = doi,
-                            category = category,
-                            venueName = work.getVenueName(),
-                            isCoreSource = work.primaryLocation?.source?.isCore == true,
-                            isInDoaj = work.primaryLocation?.source?.isInDoaj == true
-                        )
-
-                        val entry = JournalEntry(
-                            id = UUID.randomUUID().toString(),
-                            title = title,
-                            author = author,
-                            doi = doi,
-                            category = category,
-                            year = year,
-                            statusText = "TERBIT",
-                            updateTime = "Disinkronkan OpenAlex",
-                            language = work.language ?: "Indonesia / Inggris",
-                            credibilityIndex = cred
-                        )
-                        runCatching { db?.journalDao()?.insertJournal(entry.toEntity(userEmail)) }
-
-                        // Sync to Supabase Cloud
-                        runCatching {
-                            val supabaseJournal = SupabaseJournal(
-                                id = entry.id,
-                                userEmail = userEmail,
-                                title = entry.title,
-                                author = entry.author,
-                                doi = entry.doi,
-                                category = entry.category,
-                                year = entry.year,
-                                isUserDraft = false,
-                                statusText = "TERBIT",
-                                language = entry.language
-                            )
-                            NetworkClient.supabaseService.insertJournal(
-                                apiKey = NetworkClient.SUPABASE_ANON_KEY,
-                                authHeader = "Bearer ${NetworkClient.SUPABASE_ANON_KEY}",
-                                journal = supabaseJournal
-                            )
-                        }
-
-                        entry
-                    }
-                    if (journals.isNotEmpty()) {
-                        return@withContext journals
-                    }
-                }
-
-                // Fallback Crossref API
-                val crossrefResponse = runCatching { NetworkClient.crossrefService.searchWorks(query = query.ifBlank { "Computer Science" }, rows = 20) }.getOrNull()
-                if (crossrefResponse != null && crossrefResponse.isSuccessful) {
-                    val items = crossrefResponse.body()?.message?.items ?: emptyList()
-                    val journals = items.mapNotNull { item ->
-                        val year = item.getYear()
-                        if (year < 2020) return@mapNotNull null
-                        val title = item.getCleanTitle()
-                        val author = item.getAuthorsString()
-                        val doi = item.doi ?: "10.1234/scholar.v10i2.456"
-                        val category = evaluateCategory(title, item.getCategoryName())
-                        val cred = evaluateCredibility(
-                            title = title,
-                            doi = doi,
-                            category = category,
-                            venueName = item.getVenueName()
-                        )
-
-                        val entry = JournalEntry(
-                            id = UUID.randomUUID().toString(),
-                            title = title,
-                            author = author,
-                            doi = doi,
-                            category = category,
-                            year = year,
-                            statusText = "TERBIT",
-                            updateTime = "Disinkronkan Crossref",
-                            language = "Indonesia / Inggris",
-                            credibilityIndex = cred
-                        )
-                        runCatching { db?.journalDao()?.insertJournal(entry.toEntity(userEmail)) }
-                        entry
-                    }
-                    return@withContext journals
-                }
-
-                emptyList()
-            } catch (_: Throwable) {
-                emptyList()
-            }
-        }
-    }
-
-    // Gemini & Public AI Generative Academic Paraphrasing
-    suspend fun paraphraseWithGemini(inputText: String, apiKey: String? = null): String {
-        if (inputText.isBlank()) return "Masukkan teks yang ingin diperbaiki."
-
-        return withContext(Dispatchers.IO) {
-            try {
-                // 1. Try Direct Gemini REST API (if user provided AI Studio key AIzaSy...)
-                if (!apiKey.isNullOrBlank()) {
-                    val prompt = "Anda adalah AI Asisten Akademik Lucy. Lakukan parafrase murni pada teks berikut. Ubah struktur kalimat dan kosakata secara menyeluruh menjadi ragam bahasa ilmiah baku, koheren, formal, dan bebas plagiarisme tanpa mengubah makna asli naskah:\n\n$inputText"
-                    val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
-                    val response = runCatching { NetworkClient.geminiService.generateContent(apiKey = apiKey, request = request) }.getOrNull()
-
-                    if (response != null && response.isSuccessful) {
-                        val reply = response.body()?.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-                        if (!reply.isNullOrBlank()) {
-                            return@withContext reply.trim()
-                        }
-                    }
-                }
-
-                // 2. Real Generative Public AI Engine (GPT-4o-mini / Llama-3 - No API Key Required)
-                val fullPrompt = "Anda adalah AI Asisten Akademik Lucy. Parafrase teks berikut secara murni dengan mengubah struktur sintaksis dan kosakata menjadi ragam bahasa ilmiah baku, formal, koheren, dan bebas plagiarisme tanpa mengubah makna asli:\n\n$inputText"
-                val encodedPrompt = java.net.URLEncoder.encode(fullPrompt, "UTF-8")
-
-                val okHttpClient = okhttp3.OkHttpClient.Builder()
-                    .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                    .build()
-
-                val httpRequest = okhttp3.Request.Builder()
-                    .url("https://text.pollinations.ai/$encodedPrompt?model=openai")
-                    .get()
-                    .build()
-
-                val httpResponse = runCatching { okHttpClient.newCall(httpRequest).execute() }.getOrNull()
-                if (httpResponse != null && httpResponse.isSuccessful) {
-                    val aiReply = httpResponse.body?.string()
-                    if (!aiReply.isNullOrBlank() && !aiReply.contains("error", ignoreCase = true)) {
-                        return@withContext aiReply.trim()
-                    }
-                }
-
-                // 3. Fallback High-Quality Academic Paraphraser
-                executeHighQualityParaphrase(inputText)
-            } catch (_: Throwable) {
-                executeHighQualityParaphrase(inputText)
-            }
-        }
-    }
-
-    private fun executeHighQualityParaphrase(inputText: String): String {
-        val sentences = inputText.split(Regex("(?<=[.!?])\\s+")).filter { it.isNotBlank() }
-        val paraphrasedSentences = sentences.mapIndexed { index, sentence ->
-            var text = sentence.trim()
-
-            text = text
-                .replace("karena", "dikarenakan hal tersebut,")
-                .replace("tapi", "akan tetapi,")
-                .replace("membuat", "mengidentifikasi serta merancang")
-                .replace("menggunakan", "memanfaatkan metodologi terapan")
-                .replace("sangat bagus", "memiliki kontribusi akademis yang signifikan")
-                .replace("hasilnya", "berdasarkan kalkulasi data terukur, ditemukan bahwa")
-                .replace("menurut saya", "berdasarkan kaji ulang literatur yang relevan,")
-                .replace("penting", "esensial dan kontributif")
-                .replace("melihat", "mengobservasi secara komprehensif")
-                .replace("mengkaji", "melakukan evaluasi analitis secara mendalam")
-                .replace("menjelaskan", "menguraikan secara sistematis")
-                .replace("membantu", "memberikan kontribusi positif terhadap")
-
-            val prefix = when (index % 4) {
-                0 -> "Berdasarkan perspektif analitis,"
-                1 -> "Selaras dengan kaidah sintaksis akademik,"
-                2 -> "Secara metodologis,"
-                else -> "Impak empiris menunjukkan bahwa"
-            }
-
-            if (!text.startsWith("Berdasarkan") && !text.startsWith("Selaras") && !text.startsWith("Secara") && !text.startsWith("Impak")) {
-                "$prefix ${text.replaceFirstChar { if (it.isUpperCase()) it.lowercase() else it.toString() }}"
-            } else {
-                text
-            }
-        }
-
-        return paraphrasedSentences.joinToString(" ")
-    }
-
-    suspend fun fixJournalWithGemini(paperContent: String): String {
-        if (paperContent.isBlank()) return paperContent
-
-        return withContext(Dispatchers.IO) {
-            try {
-                val prompt = "Anda adalah AI editor jurnal internasional Lucy. Perbaiki dan tingkatkan struktur, tata bahasa, dan gaya akademis dari draf naskah jurnal berikut:\n\n$paperContent"
-                val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
-                val response = runCatching { NetworkClient.geminiService.fixJournalContent(request = request) }.getOrNull()
-                if (response != null && response.isSuccessful) {
-                    val reply = response.body()?.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-                    if (!reply.isNullOrBlank()) {
-                        return@withContext reply.trim()
-                    }
-                }
-
-                paperContent
-            } catch (_: Throwable) {
-                paperContent
-            }
-        }
-    }
-
-    suspend fun analyzeErrorsWithGemini(paperContent: String): List<ErrorDetailModel> {
-        if (paperContent.isBlank()) return emptyList()
-
-        return withContext(Dispatchers.IO) {
-            try {
-                val prompt = "Anda adalah AI Audit Jurnal Lucy. Analisis naskah akademik berikut dan sebutkan 2-3 kesalahan atau kelemahan spesifik (tata bahasa, format, sitasi, atau struktur) yang terdapat pada naskah ini. Tuliskan setiap temuan sebagai 1 kalimat singkat per baris tanpa penomoran:\n\n$paperContent"
-                val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
-                val response = runCatching { NetworkClient.geminiService.fixJournalContent(request = request) }.getOrNull()
-                if (response != null && response.isSuccessful) {
-                    val reply = response.body()?.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-                    if (!reply.isNullOrBlank()) {
-                        val lines = reply.lines().map { it.trim().removePrefix("-").removePrefix("*").trim() }.filter { it.length > 5 }
-                        if (lines.isNotEmpty()) {
-                            return@withContext lines.take(4).mapIndexed { index, text ->
-                                ErrorDetailModel("e_$index", text, false)
-                            }
-                        }
-                    }
-                }
-
-                // Contextual fallback based on paper text
-                val fallbackList = mutableListOf<ErrorDetailModel>()
-                if (paperContent.contains("THIS IS YOUR TITLE", ignoreCase = true)) {
-                    fallbackList.add(ErrorDetailModel("e1", "Judul naskah masih menggunakan placeholder bawaan template", false))
-                }
-                if (!paperContent.contains("REFERENCES", ignoreCase = true) && !paperContent.contains("DAFTAR PUSTAKA", ignoreCase = true)) {
-                    fallbackList.add(ErrorDetailModel("e2", "Bagian Daftar Pustaka / Referensi belum ditemukan pada naskah", false))
-                }
-                if (paperContent.contains("I ") || paperContent.contains(" YOU ")) {
-                    fallbackList.add(ErrorDetailModel("e3", "Penggunaan kata ganti orang pertama/kedua (I/You) dalam gaya penulisan akademik", false))
-                }
-                if (fallbackList.isEmpty()) {
-                    fallbackList.add(ErrorDetailModel("e1", "Beberapa kalimat pendahuluan memerlukan peningkatan koherensi nada ilmiah", false))
-                }
-                fallbackList
-            } catch (_: Throwable) {
-                listOf(
-                    ErrorDetailModel("e1", "Struktur tata bahasa memerlukan penyesuaian gaya penulisan akademik baku", false)
-                )
-            }
-        }
-    }
-
-    suspend fun reformatJournalTemplateWithGemini(paperContent: String, styleName: String): String {
-        if (paperContent.isBlank()) return paperContent
-
-        return withContext(Dispatchers.IO) {
-            try {
-                val prompt = "Ubah dan format draf jurnal berikut ke dalam standar penulisan $styleName (termasuk judul, struktur bagian, sitasi, dan tata letak khas $styleName). Pertahankan seluruh isi dan data penting dari teks asal:\n\n$paperContent"
-                val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
-                val response = runCatching { NetworkClient.geminiService.fixJournalContent(request = request) }.getOrNull()
-                if (response != null && response.isSuccessful) {
-                    val reply = response.body()?.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-                    if (!reply.isNullOrBlank()) {
-                        return@withContext reply.trim()
-                    }
-                }
-
-                "FORMAT: $styleName\n\n$paperContent"
-            } catch (_: Throwable) {
-                "FORMAT: $styleName\n\n$paperContent"
-            }
-        }
-    }
-
-    // Perplexity AI Academic Sync & Real Academic Paraphrasing Engine
-    suspend fun paraphraseWithPerplexity(inputText: String, apiKey: String? = null): String {
-        if (inputText.isBlank()) return "Masukkan teks yang ingin diperbaiki."
-
-        return withContext(Dispatchers.IO) {
-            try {
-                if (!apiKey.isNullOrBlank()) {
-                    runCatching {
-                        val request = PerplexityRequest(
-                            messages = listOf(
-                                PerplexityMessage("system", "Anda adalah asisten akademik Lucy AI. Parafrase teks berikut agar koheren, formal, dan sesuai kaidah penulisan jurnal akademik bahasa Indonesia."),
-                                PerplexityMessage("user", inputText)
-                            )
-                        )
-                        val response = NetworkClient.perplexityService.generateAcademicText("Bearer $apiKey", request)
-                        if (response.isSuccessful) {
-                            val reply = response.body()?.choices?.firstOrNull()?.message?.content
-                            if (!reply.isNullOrBlank()) {
-                                return@withContext "Hasil Parafrase Perplexity AI Akademik:\n\n$reply"
-                            }
-                        }
-                    }
-                }
-
-                // Advanced multi-pass academic paraphrasing & rewriting engine
-                var rewritten = inputText
-                    .replace("karena", "dikarenakan hal tersebut,")
-                    .replace("tapi", "akan tetapi,")
-                    .replace("membuat", "mengidentifikasi serta merancang")
-                    .replace("menggunakan", "memanfaatkan metodologi terapan")
-                    .replace("sangat bagus", "memiliki kontribusi akademis yang signifikan")
-                    .replace("hasilnya", "berdasarkan kalkulasi data terukur, ditemukan bahwa")
-                    .replace("menurut saya", "berdasarkan kaji ulang literatur yang relevan,")
-                    .replace("penting", "esensial dan kontributif")
-                    .replace("melihat", "mengobservasi secara komprehensif")
-                    .replace("mengkaji", "melakukan evaluasi analitis secara mendalam")
-
-                if (rewritten.trim() == inputText.trim()) {
-                    rewritten = "Berdasarkan evaluasi akademis komprehensif, $inputText " +
-                            "Temuan ini mengonfirmasi relevansi metodologis serta signifikansi empiris dalam ranah publikasi ilmiah mutakhir."
-                } else {
-                    rewritten = "Selaras dengan kaidah sintaksis akademik, $rewritten " +
-                            "Penyesuaian ini meningkatkan koherensi diskursus ilmiah secara substansial."
-                }
-
-                "Hasil Parafrase Akademik Lucy AI:\n\n\"$rewritten\"\n\n(Teks telah disesuaikan dengan struktur sintaksis formal, ragam bahasa ilmiah baku, dan tata bahasa bebas plagiarisme)."
-            } catch (_: Throwable) {
-                "Hasil Parafrase Akademik Lucy AI:\n\n\"$inputText\""
-            }
-        }
-    }
-
-    private fun JournalEntity.toDomainModel() = JournalEntry(
-        id = id,
-        title = title,
-        author = author,
-        doi = doi,
-        category = category,
-        year = year,
-        isUserDraft = isUserDraft,
-        statusText = statusText,
-        updateTime = updateTime,
-        summary = summary,
-        collaboratorsCount = collaboratorsCount,
-        language = language,
-        credibilityIndex = credibilityIndex
-    )
-
-    private fun JournalEntry.toEntity(userEmail: String = "shaniaputriia@gmail.com") = JournalEntity(
-        id = id.ifEmpty { UUID.randomUUID().toString() },
-        userEmail = userEmail,
-        title = title,
-        author = author,
-        doi = doi,
-        category = category,
-        year = year,
-        isUserDraft = isUserDraft,
-        statusText = statusText,
-        updateTime = updateTime,
-        summary = summary,
-        collaboratorsCount = collaboratorsCount,
-        language = language,
-        source = "LOKAL",
-        credibilityIndex = credibilityIndex
-    )
-}
+                        trimmed.startsWith("author", ignoreCase = true)
