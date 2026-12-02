@@ -21,13 +21,13 @@ import java.util.concurrent.TimeUnit
 interface GeminiService {
     @POST("v1beta/models/gemini-1.5-flash:generateContent")
     suspend fun generateContent(
-        @Query("key") apiKey: String = BuildConfig.GEMINI_API_KEY
+        @Query("key") apiKey: String = BuildConfig.GEMINI_API_KEY,
         @Body request: GeminiRequest
     ): Response<GeminiResponse>
 
     @POST("v1beta/models/gemini-1.5-flash:generateContent")
     suspend fun fixJournalContent(
-        @Query("key") apiKey: String = BuildConfig.GEMINI_API_KEY
+        @Query("key") apiKey: String = BuildConfig.GEMINI_API_KEY,
         @Body request: GeminiRequest
     ): Response<GeminiResponse>
 }
