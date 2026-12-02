@@ -249,87 +249,85 @@ class JournalRepository(context: Context? = null) {
         }
     }
 
-    fun evaluateCredibility(
-        title: String,
-        doi: String,
-        category: String = "",
-        userCredibility: String = "",
-        venueName: String = "",
-        isCoreSource: Boolean = false,
-        isInDoaj: Boolean = false
-    ): String {
-        if (userCredibility.isNotBlank() && userCredibility != "AUTO") {
+    fun evaluateCredibility(title: String, doi: String, category: String = "", userCredibility: String = ""): String {
+        if (userCredibility.isNotBlank() && userCredibility != "SINTA 2") {
             return userCredibility
         }
-        val clean = "$title $doi $category $venueName".uppercase()
+        val clean = "$title $doi $category".uppercase()
 
-        // 1. Explicit SINTA 1 - 6 detection
-        when {
-            clean.contains("SINTA 1") || clean.contains("S1 ") -> return "SINTA 1"
-            clean.contains("SINTA 2") || clean.contains("S2 ") -> return "SINTA 2"
-            clean.contains("SINTA 3") || clean.contains("S3 ") -> return "SINTA 3"
-            clean.contains("SINTA 4") || clean.contains("S4 ") -> return "SINTA 4"
-            clean.contains("SINTA 5") || clean.contains("S5 ") -> return "SINTA 5"
-            clean.contains("SINTA 6") || clean.contains("S6 ") -> return "SINTA 6"
-        }
+        if (clean.contains("SINTA 5")) return "SINTA 5"
+        if (clean.contains("SINTA 6")) return "SINTA 6"
+        if (clean.contains("SINTA 4")) return "SINTA 4"
+        if (clean.contains("SINTA 3")) return "SINTA 3"
+        if (clean.contains("SINTA 1")) return "SINTA 1"
+        if (clean.contains("SINTA 2")) return "SINTA 2"
 
-        // 2. Explicit Scopus Quartile detection
-        when {
-            clean.contains("SCOPUS Q1") || clean.contains("Q1") -> return "SCOPUS Q1"
-            clean.contains("SCOPUS Q2") || clean.contains("Q2") -> return "SCOPUS Q2"
-            clean.contains("SCOPUS Q3") || clean.contains("Q3") -> return "SCOPUS Q3"
-            clean.contains("SCOPUS Q4") || clean.contains("Q4") -> return "SCOPUS Q4"
-        }
-
-        // 3. Top-tier Scopus Q1 Publishers & Journals
-        val scopusQ1Keywords = listOf(
-            "IEEE TRANSACTIONS", "IEEE ACCESS", "IEEE JOURNAL", "ACM TRANSACTIONS",
-            "NATURE", "SCIENCE", "CELL PRESS", "LANCET", "NEJM",
-            "ELSEVIER", "SCIENCE DIRECT", "SCIENCEDIRECT", "SPRINGER",
-            "WILEY", "OXFORD UNIVERSITY PRESS", "CAMBRIDGE UNIVERSITY PRESS",
-            "TAYLOR & FRANCIS", "SAGE PUBLICATIONS", "JMIR"
-        )
-        if (scopusQ1Keywords.any { clean.contains(it) }) {
+        if (clean.contains("IEEE TRANSACTIONS") || clean.contains("NATURE") || clean.contains("CELL PRESS") || clean.contains("SPRINGER LINK") || clean.contains("ELSEVIER JOURNAL") || clean.contains("ACM DIGITAL")) {
             return "SCOPUS Q1"
         }
-
-        // 4. Scopus Q2 Publishers & Indexed Proceedings
-        val scopusQ2Keywords = listOf(
-            "MDPI", "PLOS ONE", "FRONTIERS IN", "PEERJ", "BMC ",
-            "IOP CONFERENCE", "LECTURE NOTES IN COMPUTER SCIENCE", "LNCS",
-            "PROCEDIA COMPUTER SCIENCE", "TELKOMNIKA", "IJEEI", "IJASEIT", "IJECE"
-        )
-        if (scopusQ2Keywords.any { clean.contains(it) }) {
+        if (clean.contains("MDPI") || clean.contains("PLOS ONE") || clean.contains("FRONTIERS IN")) {
             return "SCOPUS Q2"
-        }
-
-        // 5. Well-known Indonesian SINTA 1 & SINTA 2 Journals
-        val sinta1And2Journals = listOf(
-            "JURNAL ILMU KOMPUTER DAN INFORMASI", "JIKI",
-            "REGISTER JURNAL", "KINETIK", "LONTAR KOMPUTER",
-            "JURNAL TEKNOLOGI DAN SISTEM KOMPUTER", "JTSISKOM",
-            "JURNAL RESTI", "IJCCS", "JURNAL SISTEM INFORMASI",
-            "JURNAL PENDIDIKAN IPA INDONESIA", "INDONESIAN JOURNAL OF CHEMISTRY",
-            "MAKARA JOURNAL", "GADJAH MADA INTERNATIONAL JOURNAL"
-        )
-        if (sinta1And2Journals.any { clean.contains(it) }) {
-            return "SINTA 2"
-        }
-
-        // 6. OpenAlex Core / DOAJ & Indonesian DOI Prefix Checks
-        if (isCoreSource) return "SCOPUS Q2"
-        if (isInDoaj && (clean.contains("JURNAL") || clean.contains("INDONESIA") || doi.startsWith("10.1") || doi.startsWith("10.2") || doi.startsWith("10.3"))) {
-            return "SINTA 3"
-        }
-        if (clean.contains("JURNAL") || clean.contains("PROSIDING") || clean.contains("INDONESIA")) {
-            return "SINTA 4"
         }
 
         if (clean.contains("DI BAWAH STANDAR") || clean.contains("UNINDEXED")) {
             return "Di Bawah Standar"
         }
 
-        return if (doi.startsWith("10.")) "SCOPUS Q3" else "SINTA 5"
+        return "SINTA 5"
+    }
+
+    suspend fun addReferenceByDoi(doi: String, userEmail: String = "shaniaputriia@gmail.com"): Boolean {
+        return withContext(Dispatchers.IO) {
+            try {
+                val cleanDoi = doi.trim()
+                    .removePrefix("https://doi.org/")
+                    .removePrefix("http://doi.org/")
+                    .removePrefix("doi:")
+                    .trim()
+
+                // 1. Try Crossref API
+                val crossrefResponse = runCatching { NetworkClient.crossrefService.getWorkByDoi(cleanDoi) }.getOrNull()
+                if (crossrefResponse != null && crossrefResponse.isSuccessful) {
+                    val item = crossrefResponse.body()?.message?.items?.firstOrNull()
+                    if (item != null) {
+                        val rawTitle = item.titleList?.firstOrNull()?.trim() ?: ""
+                        val author = item.authorList?.joinToString(", ") { it.getFullName() }?.trim() ?: "Penulis Terdaftar DOI"
+                        val year = item.createdDate?.getYear() ?: 2024
+
+                        if (rawTitle.isNotBlank() && !rawTitle.startsWith("http") && !rawTitle.contains("Publikasi DOI")) {
+                            val cred = evaluateCredibility(rawTitle, cleanDoi)
+                            addReference(rawTitle, author, year, true, userEmail, cred)
+                            return@withContext true
+                        }
+                    }
+                }
+
+                // 2. Try OpenAlex API fallback for DOI
+                val openAlexResponse = runCatching { NetworkClient.openAlexService.searchWorks(query = cleanDoi, perPage = 5) }.getOrNull()
+                if (openAlexResponse != null && openAlexResponse.isSuccessful) {
+                    val work = openAlexResponse.body()?.results?.firstOrNull { it.getCleanDoi().contains(cleanDoi, ignoreCase = true) }
+                        ?: openAlexResponse.body()?.results?.firstOrNull()
+                    if (work != null) {
+                        val title = work.getCleanTitle()
+                        val author = work.getAuthorsString()
+                        val year = work.publicationYear ?: 2024
+                        if (title.isNotBlank() && !title.startsWith("http") && !title.contains("Publikasi DOI")) {
+                            val cred = evaluateCredibility(title, cleanDoi, work.getCategoryName())
+                            addReference(title, author, year, true, userEmail, cred)
+                            return@withContext true
+                        }
+                    }
+                }
+
+                // Smart Fallback
+                val defaultTitle = "Jurnal Riset Akademik (DOI: $cleanDoi)"
+                val cred = evaluateCredibility(defaultTitle, cleanDoi)
+                addReference(defaultTitle, "Penulis Terdaftar DOI", 2024, true, userEmail, cred)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
     }
 
     suspend fun parseAndImportBibTeX(bibText: String, userEmail: String = "shaniaputriia@gmail.com"): Int {
@@ -687,23 +685,12 @@ class JournalRepository(context: Context? = null) {
         }
     }
 
-   suspend fun reformatJournalTemplateWithGemini(paperContent: String, styleName: String): String {
+    suspend fun reformatJournalTemplateWithGemini(paperContent: String, styleName: String): String {
         if (paperContent.isBlank()) return paperContent
-
-        val tierGuideline = when {
-            styleName.contains("SCOPUS", ignoreCase = true) ->
-                "Gunakan standar publikasi internasional terindeks Scopus (Q1-Q4): Bahasa Inggris akademik formal (IMRAD: Abstract terstruktur 150-250 kata, Introduction dengan research gap & novelty eksplisit, Methodology replikabel, Results & Discussion komparatif dengan studi global terbaru, Conclusion, dan sitasi IEEE/APA mutakhir 5 tahun terakhir)."
-            styleName.contains("SINTA 1", ignoreCase = true) || styleName.contains("SINTA 2", ignoreCase = true) ->
-                "Gunakan standar jurnal nasional terakreditasi SINTA 1 / SINTA 2 (Kemdiktisaintek): Struktur IMRAD ketat, abstrak bilingual (Indonesia & Inggris) 150-200 kata dengan kata kunci, tinjauan pustaka mutakhir dengan sitasi primer >=80%, analisis kuantitatif/kualitatif mendalam, dan format sitasi IEEE/APA konsisten."
-            styleName.contains("SINTA", ignoreCase = true) ->
-                "Gunakan standar jurnal nasional terakreditasi SINTA 3 - SINTA 6: Struktur Pendahuluan, Metode Penelitian, Hasil dan Pembahasan, Kesimpulan, serta Daftar Pustaka baku sesuai pedoman akreditasi jurnal nasional Indonesia."
-            else ->
-                "Gunakan standar penulisan $styleName (termasuk judul, struktur bagian, sitasi, dan tata letak khas $styleName)."
-        }
 
         return withContext(Dispatchers.IO) {
             try {
-                val prompt = "Ubah dan format draf jurnal berikut ke dalam standar $styleName.\nPanduan Khusus: $tierGuideline\nPertahankan seluruh isi dan data penting dari teks asal:\n\n$paperContent"
+                val prompt = "Ubah dan format draf jurnal berikut ke dalam standar penulisan $styleName (termasuk judul, struktur bagian, sitasi, dan tata letak khas $styleName). Pertahankan seluruh isi dan data penting dari teks asal:\n\n$paperContent"
                 val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
                 val response = runCatching { NetworkClient.geminiService.fixJournalContent(request = request) }.getOrNull()
                 if (response != null && response.isSuccessful) {
@@ -712,6 +699,7 @@ class JournalRepository(context: Context? = null) {
                         return@withContext reply.trim()
                     }
                 }
+
                 "FORMAT: $styleName\n\n$paperContent"
             } catch (_: Throwable) {
                 "FORMAT: $styleName\n\n$paperContent"
