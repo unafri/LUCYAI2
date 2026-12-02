@@ -295,7 +295,11 @@ class JournalRepository(context: Context? = null) {
                         val year = item.createdDate?.getYear() ?: 2024
 
                         if (rawTitle.isNotBlank() && !rawTitle.startsWith("http") && !rawTitle.contains("Publikasi DOI")) {
-                            val cred = evaluateCredibility(rawTitle, cleanDoi)
+                            val cred = evaluateCredibility(
+                                title = rawTitle,
+                                doi = cleanDoi,
+                                venueName = item.getVenueName()
+                                )
                             addReference(rawTitle, author, year, true, userEmail, cred)
                             return@withContext true
                         }
