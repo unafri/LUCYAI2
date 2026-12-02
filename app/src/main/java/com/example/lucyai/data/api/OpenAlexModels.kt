@@ -51,6 +51,10 @@ data class OpenAlexWork(
 
         return "Sains & Teknologi"
     }
+
+    fun getVenueName(): String {
+        return primaryLocation?.source?.displayName?.trim() ?: ""
+    }
 }
 
 data class OpenAlexAuthorship(
@@ -66,7 +70,9 @@ data class OpenAlexLocation(
 )
 
 data class OpenAlexSource(
-    @SerializedName("display_name") val displayName: String?
+    @SerializedName("display_name") val displayName: String?,
+    @SerializedName("is_core") val isCore: Boolean? = false,
+    @SerializedName("is_in_doaj") val isInDoaj: Boolean? = false
 )
 
 data class OpenAlexTopic(
