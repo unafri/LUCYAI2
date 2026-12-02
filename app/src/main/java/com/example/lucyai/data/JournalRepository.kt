@@ -687,12 +687,23 @@ class JournalRepository(context: Context? = null) {
         }
     }
 
-    suspend fun reformatJournalTemplateWithGemini(paperContent: String, styleName: String): String {
+   suspend fun reformatJournalTemplateWithGemini(paperContent: String, styleName: String): String {
         if (paperContent.isBlank()) return paperContent
+
+        val tierGuideline = when {
+            styleName.contains("SCOPUS", ignoreCase = true) ->
+                "Gunakan standar publikasi internasional terindeks Scopus (Q1-Q4): Bahasa Inggris akademik formal (IMRAD: Abstract terstruktur 150-250 kata, Introduction dengan research gap & novelty eksplisit, Methodology replikabel, Results & Discussion komparatif dengan studi global terbaru, Conclusion, dan sitasi IEEE/APA mutakhir 5 tahun terakhir)."
+            styleName.contains("SINTA 1", ignoreCase = true) || styleName.contains("SINTA 2", ignoreCase = true) ->
+                "Gunakan standar jurnal nasional terakreditasi SINTA 1 / SINTA 2 (Kemdiktisaintek): Struktur IMRAD ketat, abstrak bilingual (Indonesia & Inggris) 150-200 kata dengan kata kunci, tinjauan pustaka mutakhir dengan sitasi primer >=80%, analisis kuantitatif/kualitatif mendalam, dan format sitasi IEEE/APA konsisten."
+            styleName.contains("SINTA", ignoreCase = true) ->
+                "Gunakan standar jurnal nasional terakreditasi SINTA 3 - SINTA 6: Struktur Pendahuluan, Metode Penelitian, Hasil dan Pembahasan, Kesimpulan, serta Daftar Pustaka baku sesuai pedoman akreditasi jurnal nasional Indonesia."
+            else ->
+                "Gunakan standar penulisan $styleName (termasuk judul, struktur bagian, sitasi, dan tata letak khas $styleName)."
+        }
 
         return withContext(Dispatchers.IO) {
             try {
-                val prompt = "Ubah dan format draf jurnal berikut ke dalam standar penulisan $styleName (termasuk judul, struktur bagian, sitasi, dan tata letak khas $styleName). Pertahankan seluruh isi dan data penting dari teks asal:\n\n$paperContent"
+                val prompt = "Ubah dan format draf jurnal berikut ke dalam standar $styleName.\nPanduan Khusus: $tierGuideline\nPertahankan seluruh isi dan data penting dari teks asal:\n\n$paperContent"
                 val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
                 val response = runCatching { NetworkClient.geminiService.fixJournalContent(request = request) }.getOrNull()
                 if (response != null && response.isSuccessful) {
@@ -701,7 +712,6 @@ class JournalRepository(context: Context? = null) {
                         return@withContext reply.trim()
                     }
                 }
-
                 "FORMAT: $styleName\n\n$paperContent"
             } catch (_: Throwable) {
                 "FORMAT: $styleName\n\n$paperContent"
