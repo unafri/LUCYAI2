@@ -59,6 +59,12 @@ data class CrossrefItem(
         if (!venue.isNullOrBlank()) return venue
         return publisher ?: "Sains & Teknologi"
     }
+
+    fun getVenueName(): String {
+        val venue = containerTitle?.firstOrNull()?.trim() ?: ""
+        val pub = publisher?.trim() ?: ""
+        return "$venue $pub".trim()
+    }
 }
 
 data class CrossrefAuthor(
