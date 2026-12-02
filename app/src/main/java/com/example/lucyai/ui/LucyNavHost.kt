@@ -130,7 +130,10 @@ fun LucyMainApp(
                             viewModel.selectTab(1)
                         },
                         onSyncScholar = { query -> viewModel.syncGoogleScholar(query) },
-                        onOpenAddJournal = { viewModel.toggleAddJournalDialog(true) }
+                        onOpenAddJournal = {
+                            viewModel.toggleAddJournalDialog(true)
+                            viewModel.selectTab(1)
+                        }
                     )
                     1 -> JournalListScreen(
                         journals = academicJournals,
