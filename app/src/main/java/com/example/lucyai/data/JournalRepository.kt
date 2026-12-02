@@ -316,7 +316,14 @@ class JournalRepository(context: Context? = null) {
                         val author = work.getAuthorsString()
                         val year = work.publicationYear ?: 2024
                         if (title.isNotBlank() && !title.startsWith("http") && !title.contains("Publikasi DOI")) {
-                            val cred = evaluateCredibility(title, cleanDoi, work.getCategoryName())
+                            val cred = evaluateCredibility(
+                                title = title,
+                                doi = cleanDoi,
+                                category = work.getCategoryName(),
+                                venueName = work.getVenueName(),
+                                isCoreSource = work.primaryLocation?.source?.isCore == true,
+                                isInDoaj = work.primaryLocation?.source?.isInDoaj == true
+                            ))
                             addReference(title, author, year, true, userEmail, cred)
                             return@withContext true
                         }
@@ -425,7 +432,12 @@ class JournalRepository(context: Context? = null) {
                             val author = item.getAuthorsString()
                             val year = item.getYear()
                             val category = evaluateCategory(title, item.getCategoryName())
-                            val cred = evaluateCredibility(title, cleanDoi, category)
+                            val cred = evaluateCredibilityval cred = evaluateCredibility(
+                                title = title,
+                                doi = cleanDoi,
+                                category = category,
+                                venueName = item.getVenueName()
+                            )
                             val entry = JournalEntry(
                                 id = UUID.randomUUID().toString(),
                                 title = title,
@@ -456,7 +468,14 @@ class JournalRepository(context: Context? = null) {
                         val author = work.getAuthorsString()
                         val doi = work.getCleanDoi()
                         val category = evaluateCategory(title, work.getCategoryName())
-                        val cred = evaluateCredibility(title, doi, category)
+                        val cred = evaluateCredibility(
+                            title = title,
+                            doi = doi,
+                            category = category,
+                            venueName = work.getVenueName(),
+                            isCoreSource = work.primaryLocation?.source?.isCore == true,
+                            isInDoaj = work.primaryLocation?.source?.isInDoaj == true
+                        )
 
                         val entry = JournalEntry(
                             id = UUID.randomUUID().toString(),
@@ -511,7 +530,12 @@ class JournalRepository(context: Context? = null) {
                         val author = item.getAuthorsString()
                         val doi = item.doi ?: "10.1234/scholar.v10i2.456"
                         val category = evaluateCategory(title, item.getCategoryName())
-                        val cred = evaluateCredibility(title, doi, category)
+                        val cred = evaluateCredibility(
+                            title = title,
+                            doi = doi,
+                            category = category,
+                            venueName = item.getVenueName()
+                        )
 
                         val entry = JournalEntry(
                             id = UUID.randomUUID().toString(),
