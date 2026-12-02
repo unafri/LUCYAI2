@@ -1,4 +1,5 @@
 package com.example.lucyai.data.api
+import com.example.lucyai.BuildConfig
 
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -15,17 +16,18 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
+
 // Gemini AI Service
 interface GeminiService {
     @POST("v1beta/models/gemini-1.5-flash:generateContent")
     suspend fun generateContent(
-        @Query("key") apiKey: String = "AQ.Ab8RN6L4Tz295hHwQqztyVG-epLjpPnoh44-pjpIjSxe-9i7ig",
+        @Query("key") apiKey: String = BuildConfig.GEMINI_API_KEY
         @Body request: GeminiRequest
     ): Response<GeminiResponse>
 
     @POST("v1beta/models/gemini-1.5-flash:generateContent")
     suspend fun fixJournalContent(
-        @Query("key") apiKey: String = "AQ.Ab8RN6LoQubd_ZZk2wZ8ovyM1CDH7QPc6LZQ0iNpzHDiy8gBKg",
+        @Query("key") apiKey: String = BuildConfig.GEMINI_API_KEY
         @Body request: GeminiRequest
     ): Response<GeminiResponse>
 }
