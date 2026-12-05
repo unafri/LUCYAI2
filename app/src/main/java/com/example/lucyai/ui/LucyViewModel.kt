@@ -59,18 +59,13 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
     private val _templates = MutableStateFlow(defaultTemplates)
     val templates: StateFlow<List<TemplateItem>> = _templates.asStateFlow()
 
-    private val _selectedTemplate = MutableStateFlow(defaultTemplates.firstOrNull())
+    private val _selectedTemplate = MutableStateFlow<TemplateItem?>(null)
     val selectedTemplate: StateFlow<TemplateItem?> = _selectedTemplate.asStateFlow()
 
     private val _recentUpdates = MutableStateFlow<List<JournalUpdate>>(emptyList())
     val recentUpdates: StateFlow<List<JournalUpdate>> = _recentUpdates.asStateFlow()
 
-    private val defaultErrorDetails = listOf(
-        ErrorDetailModel("e1", "Terdapat Kesalahan Kata Di Latar Belakang", false),
-        ErrorDetailModel("e2", "Penulisan Daftar Pustaka di Heading mengalami kesalahan", false)
-    )
-
-    private val _errorDetails = MutableStateFlow<List<ErrorDetailModel>>(defaultErrorDetails)
+    private val _errorDetails = MutableStateFlow<List<ErrorDetailModel>>(emptyList())
     val errorDetails: StateFlow<List<ErrorDetailModel>> = _errorDetails.asStateFlow()
 
     private val _paraphraseInputText = MutableStateFlow("")
@@ -79,21 +74,7 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
     private val _paraphraseResultText = MutableStateFlow("")
     val paraphraseResultText: StateFlow<String> = _paraphraseResultText.asStateFlow()
 
-    private val _paperContent = MutableStateFlow(
-        "THIS IS YOUR TITLE: IT SHOULD BE DESCRIPTIVE BUT SUCCINCT\n\n" +
-        "YOUR NAME\n" +
-        "DEPARTMENT OF ABC, UNIVERSITY OF WISCONSIN - WHITEWATER\n" +
-        "ABC 101: COURSE NAME\n" +
-        "PROFESSOR (OR DR.) FIRSTNAME LASTNAME\n" +
-        "DATE\n\n" +
-        "THIS IS YOUR TITLE: IT SHOULD BE DESCRIPTIVE BUT SUCCINCT\n" +
-        "THIS IS YOUR INTRODUCTION AND THESIS PARAGRAPH. THE INTRODUCTION SHOULD BE ABOUT FIVE OR SIX SENTENCES AND PROVIDE SOME BACKGROUND OR CONTEXT FOR YOUR TOPIC. LIMIT THE USE OF 'I' AND 'YOU' IN ACADEMIC WRITING, THOUGH THEY ARE BOTH USED IN THIS DIRECTIONS / TEMPLATE DOCUMENT WHEN APPROPRIATE.\n\n" +
-        "LITERATURE REVIEW OR BACKGROUND\n" +
-        "SUMMARIZE AND QUOTE THE IMPORTANT RESEARCH ON THIS TOPIC THAT HAS GONE BEFORE YOU DEFINE SUBJECT-SPECIFIC VOCABULARY OR RELATED THEORY. USUALLY, YOU WANT TO LOOK AT BOOKS FOR BACKGROUND.\n\n" +
-        "HEADING\n" +
-        "LET'S TALK ABOUT IN-TEXT CITATION. ANYTIME YOU SUMMARIZE WHAT SOMEONE ELSE HAS SAID, YOU MUST ALWAYS INCLUDE THE AUTHOR'S LAST NAME AND YEAR EITHER IN THE TEXT NARRATION OR IN PARENTHESES AT THE END.\n\n" +
-        "THE PURPOSE OF IN-TEXT CITATIONS IS SO YOUR READER CAN FIND THE CORRECT SOURCE IN YOUR REFERENCES."
-    )
+    private val _paperContent = MutableStateFlow("")
     val paperContent: StateFlow<String> = _paperContent.asStateFlow()
 
     private val _templateWorkspaceMode = MutableStateFlow(0) // 0: Catalog, 1: Workspace, 2: Hasil Perbaikan
@@ -173,32 +154,50 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
         _selectedTab.value = tabIndex
     }
 
-    fun loginWithGoogle(name: String = "Shania Putri A.", email: String = "shaniaputriia@gmail.com") {
+    fun loginWithGoogle(name: String = "Pengguna Google", email: String = "user.device@gmail.com") {
         viewModelScope.launch(exceptionHandler) {
-            val session = UserSession(
-                name = name,
-                email = email,
-                placeBirthdayDate = "Jakarta, January 20th",
-                major = "Informatics Engineering",
-                university = "Universitas Sriwijaya",
-                authProvider = AuthProvider.GOOGLE
-            )
+            val existing = repository.getSavedUserProfile()
+            val session = if (existing != null && (existing.email.equals(email, ignoreCase = true) || existing.email.isBlank())) {
+                existing.copy(
+                    name = name.ifBlank { existing.name },
+                    email = email,
+                    authProvider = AuthProvider.GOOGLE
+                )
+            } else {
+                UserSession(
+                    name = name,
+                    email = email,
+                    placeBirthdayDate = "",
+                    major = "",
+                    university = "",
+                    authProvider = AuthProvider.GOOGLE
+                )
+            }
             _currentSession.value = session
             _isLoggedIn.value = true
             repository.saveUserProfile(session)
         }
     }
 
-    fun loginWithFacebook(name: String = "Shania Putri A. (Facebook)", email: String = "shania.fb@facebook.com") {
+    fun loginWithFacebook(name: String = "Pengguna Facebook", email: String = "user.fb@facebook.com") {
         viewModelScope.launch(exceptionHandler) {
-            val session = UserSession(
-                name = name,
-                email = email,
-                placeBirthdayDate = "Jakarta, January 20th",
-                major = "Informatics Engineering",
-                university = "Universitas Sriwijaya",
-                authProvider = AuthProvider.FACEBOOK
-            )
+            val existing = repository.getSavedUserProfile()
+            val session = if (existing != null && (existing.email.equals(email, ignoreCase = true) || existing.email.isBlank())) {
+                existing.copy(
+                    name = name.ifBlank { existing.name },
+                    email = email,
+                    authProvider = AuthProvider.FACEBOOK
+                )
+            } else {
+                UserSession(
+                    name = name,
+                    email = email,
+                    placeBirthdayDate = "",
+                    major = "",
+                    university = "",
+                    authProvider = AuthProvider.FACEBOOK
+                )
+            }
             _currentSession.value = session
             _isLoggedIn.value = true
             repository.saveUserProfile(session)
@@ -207,14 +206,24 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loginWithEmail(name: String, email: String) {
         viewModelScope.launch(exceptionHandler) {
-            val session = UserSession(
-                name = name.ifBlank { "Shania Putri A." },
-                email = email.ifBlank { "shaniaputriia@gmail.com" },
-                placeBirthdayDate = "Jakarta, January 20th",
-                major = "Informatics Engineering",
-                university = "Universitas Sriwijaya",
-                authProvider = AuthProvider.EMAIL
-            )
+            val existing = repository.getSavedUserProfile()
+            val finalEmail = email.ifBlank { "user@gmail.com" }
+            val session = if (existing != null && (existing.email.equals(finalEmail, ignoreCase = true) || existing.email.isBlank())) {
+                existing.copy(
+                    name = name.ifBlank { existing.name },
+                    email = finalEmail,
+                    authProvider = AuthProvider.EMAIL
+                )
+            } else {
+                UserSession(
+                    name = name.ifBlank { "Pengguna" },
+                    email = finalEmail,
+                    placeBirthdayDate = "",
+                    major = "",
+                    university = "",
+                    authProvider = AuthProvider.EMAIL
+                )
+            }
             _currentSession.value = session
             _isLoggedIn.value = true
             repository.saveUserProfile(session)

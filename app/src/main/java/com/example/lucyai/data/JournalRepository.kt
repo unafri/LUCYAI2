@@ -28,23 +28,7 @@ class JournalRepository(context: Context? = null) {
     private val db = context?.let { LucyDatabase.getDatabase(it) }
 
     suspend fun initializeDefaultDataIfNeeded() {
-        withContext(Dispatchers.IO) {
-            try {
-                if (db?.userProfileDao()?.getUserProfile() == null) {
-                    val defaultUser = UserProfileEntity(
-                        email = SecurityManager.encryptData("shaniaputriia@gmail.com"),
-                        name = "Shania Putri A.",
-                        placeBirthdayDate = "Jakarta, January 20th",
-                        major = "Informatics Engineering",
-                        university = "Universitas Sriwijaya",
-                        authProvider = AuthProvider.EMAIL.name
-                    )
-                    db?.userProfileDao()?.insertOrUpdateProfile(defaultUser)
-                }
-            } catch (_: Throwable) {
-                // Safe catch
-            }
-        }
+        // No dummy default user created on startup
     }
 
     // User Profile Flow from DB
@@ -59,6 +43,26 @@ class JournalRepository(context: Context? = null) {
                     university = it.university,
                     authProvider = try { AuthProvider.valueOf(it.authProvider) } catch (_: Exception) { AuthProvider.EMAIL }
                 )
+            }
+        }
+    }
+
+    suspend fun getSavedUserProfile(): UserSession? {
+        return withContext(Dispatchers.IO) {
+            try {
+                val entity = db?.userProfileDao()?.getUserProfile()
+                entity?.let {
+                    UserSession(
+                        name = it.name,
+                        email = SecurityManager.decryptData(it.email).ifBlank { it.email },
+                        placeBirthdayDate = it.placeBirthdayDate,
+                        major = it.major,
+                        university = it.university,
+                        authProvider = try { AuthProvider.valueOf(it.authProvider) } catch (_: Exception) { AuthProvider.GOOGLE }
+                    )
+                }
+            } catch (_: Throwable) {
+                null
             }
         }
     }
@@ -250,22 +254,23 @@ class JournalRepository(context: Context? = null) {
     }
 
     fun evaluateCredibility(title: String, doi: String, category: String = "", userCredibility: String = ""): String {
-        if (userCredibility.isNotBlank() && userCredibility != "SINTA 2") {
+        if (userCredibility.isNotBlank() && !userCredibility.contains("SINTA 2")) {
             return userCredibility
         }
         val clean = "$title $doi $category".uppercase()
 
-        if (clean.contains("SINTA 5")) return "SINTA 5"
-        if (clean.contains("SINTA 6")) return "SINTA 6"
-        if (clean.contains("SINTA 4")) return "SINTA 4"
-        if (clean.contains("SINTA 3")) return "SINTA 3"
         if (clean.contains("SINTA 1")) return "SINTA 1"
         if (clean.contains("SINTA 2")) return "SINTA 2"
+        if (clean.contains("SINTA 3")) return "SINTA 3"
+        if (clean.contains("SINTA 4")) return "SINTA 4"
+        if (clean.contains("SINTA 5")) return "SINTA 5 [Dummy]"
+        if (clean.contains("SINTA 6")) return "SINTA 6 [Dummy]"
 
-        if (clean.contains("IEEE TRANSACTIONS") || clean.contains("NATURE") || clean.contains("CELL PRESS") || clean.contains("SPRINGER LINK") || clean.contains("ELSEVIER JOURNAL") || clean.contains("ACM DIGITAL")) {
+        // International Scopus Journals
+        if (clean.contains("IEEE") || clean.contains("NATURE") || clean.contains("CELL") || clean.contains("SPRINGER") || clean.contains("ELSEVIER") || clean.contains("ACM") || clean.contains("OXFORD") || clean.contains("CAMBRIDGE") || clean.contains("WILEY")) {
             return "SCOPUS Q1"
         }
-        if (clean.contains("MDPI") || clean.contains("PLOS ONE") || clean.contains("FRONTIERS IN")) {
+        if (clean.contains("MDPI") || clean.contains("PLOS") || clean.contains("FRONTIERS") || clean.contains("INTERNATIONAL") || clean.contains("PROCEEDINGS") || clean.contains("TRANSACTIONS") || clean.contains("JOURNAL OF")) {
             return "SCOPUS Q2"
         }
 
@@ -273,7 +278,7 @@ class JournalRepository(context: Context? = null) {
             return "Di Bawah Standar"
         }
 
-        return "SINTA 5"
+        return "SINTA 4 [Dummy]"
     }
 
     suspend fun addReferenceByDoi(doi: String, userEmail: String = "shaniaputriia@gmail.com"): Boolean {
@@ -665,21 +670,21 @@ class JournalRepository(context: Context? = null) {
                 // Contextual fallback based on paper text
                 val fallbackList = mutableListOf<ErrorDetailModel>()
                 if (paperContent.contains("THIS IS YOUR TITLE", ignoreCase = true)) {
-                    fallbackList.add(ErrorDetailModel("e1", "Judul naskah masih menggunakan placeholder bawaan template", false))
+                    fallbackList.add(ErrorDetailModel("e1", "Judul naskah masih menggunakan placeholder bawaan template [Dummy]", false))
                 }
                 if (!paperContent.contains("REFERENCES", ignoreCase = true) && !paperContent.contains("DAFTAR PUSTAKA", ignoreCase = true)) {
-                    fallbackList.add(ErrorDetailModel("e2", "Bagian Daftar Pustaka / Referensi belum ditemukan pada naskah", false))
+                    fallbackList.add(ErrorDetailModel("e2", "Bagian Daftar Pustaka / Referensi belum ditemukan pada naskah [Dummy]", false))
                 }
                 if (paperContent.contains("I ") || paperContent.contains(" YOU ")) {
-                    fallbackList.add(ErrorDetailModel("e3", "Penggunaan kata ganti orang pertama/kedua (I/You) dalam gaya penulisan akademik", false))
+                    fallbackList.add(ErrorDetailModel("e3", "Penggunaan kata ganti orang pertama/kedua (I/You) dalam gaya penulisan akademik [Dummy]", false))
                 }
                 if (fallbackList.isEmpty()) {
-                    fallbackList.add(ErrorDetailModel("e1", "Beberapa kalimat pendahuluan memerlukan peningkatan koherensi nada ilmiah", false))
+                    fallbackList.add(ErrorDetailModel("e1", "Beberapa kalimat pendahuluan memerlukan peningkatan koherensi nada ilmiah [Dummy]", false))
                 }
                 fallbackList
             } catch (_: Throwable) {
                 listOf(
-                    ErrorDetailModel("e1", "Struktur tata bahasa memerlukan penyesuaian gaya penulisan akademik baku", false)
+                    ErrorDetailModel("e1", "Struktur tata bahasa memerlukan penyesuaian gaya penulisan akademik baku [Dummy]", false)
                 )
             }
         }

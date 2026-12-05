@@ -83,8 +83,7 @@ fun getSafeDeviceGoogleAccounts(context: Context): List<Pair<String, String>> {
             }
         } else {
             listOf(
-                Pair("Shania Putri A.", "shaniaputriia@gmail.com"),
-                Pair("Akun Perangkat Lokal", "user.device@gmail.com"),
+                Pair("Akun Perangkat Lokal", "user.device@gmail.com")
             )
         }
     } catch (_: Throwable) {
@@ -695,7 +694,8 @@ fun DeviceFacebookAccountChooser(
     onDismiss: () -> Unit,
     onAccountChosen: (String, String) -> Unit
 ) {
-    var fbEmailInput by remember { mutableStateOf("shaniaputri.fb@facebook.com") }
+    val context = LocalContext.current
+    var fbEmailInput by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -705,43 +705,13 @@ fun DeviceFacebookAccountChooser(
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text("Masuk dengan Akun Facebook", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = LucyTextPrimary)
-                Text("Pilih akun Facebook terdeteksi atau masukkan email akun Anda:", fontSize = 12.sp, color = LucyTextSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onAccountChosen("Shania Putri A. (Facebook)", "shaniaputri.fb@facebook.com") },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = LucyBackground),
-                    border = BorderStroke(1.dp, LucyBorder)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF1877F2).copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("f", fontWeight = FontWeight.Bold, color = Color(0xFF1877F2), fontSize = 20.sp)
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(text = "Shania Putri A. (Facebook)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = LucyTextPrimary)
-                            Text(text = "shaniaputri.fb@facebook.com", fontSize = 12.sp, color = LucyTextSecondary)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
+                Text("Masukkan email atau nomor HP akun Facebook Anda:", fontSize = 12.sp, color = LucyTextSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
 
                 OutlinedTextField(
                     value = fbEmailInput,
                     onValueChange = { fbEmailInput = it },
                     label = { Text("Email / No HP Facebook") },
+                    placeholder = { Text("misal: user@facebook.com", color = LucyTextSecondary) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -758,10 +728,14 @@ fun DeviceFacebookAccountChooser(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            val name = fbEmailInput.substringBefore("@")
-                                .split(".", "_", "-")
-                                .joinToString(" ") { word -> word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } }
-                            onAccountChosen("$name (Facebook)", fbEmailInput.ifBlank { "shaniaputri.fb@facebook.com" })
+                            if (fbEmailInput.isNotBlank()) {
+                                val name = fbEmailInput.substringBefore("@")
+                                    .split(".", "_", "-")
+                                    .joinToString(" ") { word -> word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } }
+                                onAccountChosen("$name (Facebook)", fbEmailInput)
+                            } else {
+                                Toast.makeText(context, "Masukkan email/HP Facebook terlebih dahulu!", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1877F2))
                     ) {
