@@ -224,6 +224,7 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
     fun logout() {
         viewModelScope.launch(exceptionHandler) {
             repository.clearUserProfile()
+            _currentSession.value = null
             _isLoggedIn.value = false
             _selectedTab.value = 0
         }
@@ -474,15 +475,23 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
     fun executeParaphrase() {
         viewModelScope.launch(exceptionHandler) {
             _isSyncing.value = true
-            val result = repository.paraphraseWithGemini(_paraphraseInputText.value, _perplexityApiKey.value)
+            val academicContext = _currentSession.value?.major.orEmpty()
+            val result = repository.paraphraseWithGemini(
+                inputText = _paraphraseInputText.value,
+                apiKey = _perplexityApiKey.value,
+                academicContext = academicContext
+            )
+            //val result = repository.paraphraseWithGemini(_paraphraseInputText.value, _perplexityApiKey.value)
             _paraphraseResultText.value = result
             _isSyncing.value = false
+            
         }
     }
 
     fun fixJournalWithAI() {
         viewModelScope.launch(exceptionHandler) {
             _isSyncing.value = true
+            val academicContext = _currentSession.value?.major.orEmpty()
             val fixedText = repository.fixJournalWithGemini(_paperContent.value)
             val errors = repository.analyzeErrorsWithGemini(_paperContent.value)
             _paperContent.value = fixedText
