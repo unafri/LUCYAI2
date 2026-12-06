@@ -53,7 +53,7 @@ interface CrossrefScholarService {
     @GET("works/{doi}")
     suspend fun getWorkByDoi(
         @Path("doi") doi: String
-    ): Response<CrossrefResponse>
+    ): Response<CrossrefSingleResponse>
 }
 
 // Perplexity AI Academic Service

@@ -60,11 +60,11 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
 
-    var nameInput by remember(userSession) { mutableStateOf(userSession.name) }
-    var placeBirthdayDateInput by remember(userSession) { mutableStateOf(userSession.placeBirthdayDate) }
-    var majorInput by remember(userSession) { mutableStateOf(userSession.major) }
-    var universityInput by remember(userSession) { mutableStateOf(userSession.university) }
-    var emailInput by remember(userSession) { mutableStateOf(userSession.email) }
+    var nameInput by remember(userSession.email) { mutableStateOf(userSession.name) }
+    var placeBirthdayDateInput by remember(userSession.email) { mutableStateOf(userSession.placeBirthdayDate) }
+    var majorInput by remember(userSession.email) { mutableStateOf(userSession.major) }
+    var universityInput by remember(userSession.email) { mutableStateOf(userSession.university) }
+    var emailInput by remember(userSession.email) { mutableStateOf(userSession.email) }
 
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
     var showLogoutSuccessDialog by remember { mutableStateOf(false) }

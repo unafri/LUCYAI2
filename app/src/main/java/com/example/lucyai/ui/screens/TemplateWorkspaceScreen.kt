@@ -14,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +36,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -345,6 +349,8 @@ fun AlatBantuJurnalWorkspace(
     onCariReferensiClick: () -> Unit,
     onTambahReferensiClick: () -> Unit
 ) {
+    var isFolded by remember { mutableStateOf(false) }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -352,134 +358,149 @@ fun AlatBantuJurnalWorkspace(
         border = BorderStroke(1.dp, LucyBorder)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "AI ACTIONS",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = LucyTextMuted
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Button 1: Perbaiki Jurnal
-            Button(
-                onClick = onPerbaikiJurnalClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
-            ) {
-                Text(
-                    text = "Perbaiki Jurnal",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
-            }
-
-            Text(
-                text = "Menganalisis struktur, koherensi, dan nada akademik secara otomatis.",
-                fontSize = 12.sp,
-                color = LucyTextSecondary,
-                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp)
-            )
-
-            // Button 2: Ubah Template
-            Button(
-                onClick = onUbahTemplateClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlueLight)
-            ) {
-                Text(
-                    text = "Ubah Template (${selectedTemplate?.styleName ?: "APA STYLE"})",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = LucySkyBlue,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Button Row: Lihat Referensi | Tambah Referensi (Warna Sama Dengan Perbaiki Jurnal)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = onCariReferensiClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
-                ) {
-                    Text(
-                        text = "Lihat Referensi ($referencesCount)",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-
-                Button(
-                    onClick = onTambahReferensiClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
-                ) {
-                    Text(
-                        text = "+ Referensi",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Button 4: Unduh Hasil Penulisan Jurnal Format Word (.doc)
-            val context = LocalContext.current
-            Button(
-                onClick = {
-                    try {
-                        val title = selectedTemplate?.styleName ?: "Jurnal_Lucy_AI"
-                        val file = com.example.lucyai.util.WordExporter.exportToWordFile(context, title, editableContent)
-                        Toast.makeText(context, "Dokumen Word (.doc) berhasil diunduh: ${file.name}", Toast.LENGTH_LONG).show()
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "Gagal mengunduh dokumen Word", Toast.LENGTH_SHORT).show()
-                    }
-                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlueLight)
+                    .clickable { isFolded = !isFolded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.FileUpload, contentDescription = null, tint = LucySkyBlue, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Unduh Word (.doc)",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = LucySkyBlue,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    text = "ALAT BANTU JURNAL & AI ACTIONS",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = LucyPrimary
                 )
+                Icon(
+                    imageVector = if (isFolded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                    contentDescription = "Lipat Alat Bantu",
+                    tint = LucyPrimary
+                )
+            }
+
+            if (!isFolded) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Button 1: Perbaiki Jurnal
+                Button(
+                    onClick = onPerbaikiJurnalClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
+                ) {
+                    Text(
+                        text = "Perbaiki Jurnal",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+
+                Text(
+                    text = "Menganalisis struktur, koherensi, dan nada akademik secara otomatis.",
+                    fontSize = 12.sp,
+                    color = LucyTextSecondary,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 12.dp)
+                )
+
+                // Button 2: Ubah Template
+                Button(
+                    onClick = onUbahTemplateClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlueLight)
+                ) {
+                    Text(
+                        text = "Ubah Template (${selectedTemplate?.styleName ?: "APA STYLE"})",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = LucySkyBlue,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Button Row: Lihat Referensi | Tambah Referensi
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onCariReferensiClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
+                    ) {
+                        Text(
+                            text = "Lihat Referensi ($referencesCount)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Button(
+                        onClick = onTambahReferensiClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
+                    ) {
+                        Text(
+                            text = "+ Referensi",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Button 4: Unduh Hasil Penulisan Jurnal Format Word (.doc)
+                val context = LocalContext.current
+                Button(
+                    onClick = {
+                        try {
+                            val title = selectedTemplate?.styleName ?: "Jurnal_Lucy_AI"
+                            val file = com.example.lucyai.util.WordExporter.exportToWordFile(context, title, editableContent)
+                            Toast.makeText(context, "Dokumen Word (.doc) berhasil diunduh: ${file.name}", Toast.LENGTH_LONG).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "Gagal mengunduh dokumen Word", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlueLight)
+                ) {
+                    Icon(Icons.Filled.FileUpload, contentDescription = null, tint = LucySkyBlue, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Unduh Word (.doc)",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = LucySkyBlue,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -776,6 +797,7 @@ fun DaftarReferensiContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddReferenceDialog(
     onDismiss: () -> Unit,
@@ -1057,37 +1079,42 @@ fun AddReferenceDialog(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Input Field 8: Kredibilitas Jurnal (SINTA / SCOPUS)
-                    Text(
-                        text = "Kredibilitas Jurnal",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = LucyTextPrimary,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Row(
+                    // Input Field 8: Kredibilitas Jurnal Card
+                    Card(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = LucyBackground),
+                        border = BorderStroke(1.dp, LucyBorder)
                     ) {
-                        var selectedCredibility by remember { mutableStateOf("SINTA 2") }
-                        listOf("SINTA 1", "SINTA 2", "SCOPUS Q1", "Di Bawah Standar").forEach { cred ->
-                            val isSelected = selectedCredibility == cred
-                            Surface(
-                                modifier = Modifier.clickable { selectedCredibility = cred },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSelected) LucySkyBlue else LucyBackground,
-                                border = BorderStroke(1.dp, if (isSelected) LucySkyBlue else LucyBorder)
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "Kredibilitas Jurnal",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = LucyTextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = cred,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) Color.White else LucyTextSecondary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                                )
+                                listOf("SINTA 1", "SINTA 2", "SINTA 3", "SINTA 5", "SCOPUS Q1", "SCOPUS Q2", "Di Bawah Standar").forEach { cred ->
+                                    val isSelected = selectedCredibility == cred
+                                    Surface(
+                                        modifier = Modifier.clickable { selectedCredibility = cred },
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (isSelected) LucySkyBlue else LucySurface,
+                                        border = BorderStroke(1.dp, if (isSelected) LucySkyBlue else LucyBorder)
+                                    ) {
+                                        Text(
+                                            text = cred,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) Color.White else LucyTextSecondary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

@@ -7,6 +7,11 @@ data class CrossrefResponse(
     @SerializedName("message") val message: CrossrefMessage?
 )
 
+data class CrossrefSingleResponse(
+    @SerializedName("status") val status: String?,
+    @SerializedName("message") val message: CrossrefItem?
+)
+
 data class CrossrefMessage(
     @SerializedName("total-results") val totalResults: Int?,
     @SerializedName("items") val items: List<CrossrefItem>?
@@ -26,20 +31,20 @@ data class CrossrefItem(
     @SerializedName("URL") val url: String?
 ) {
     fun getCleanTitle(): String {
-        val t = titleList?.firstOrNull()?.trim()
-        if (!t.isNullOrBlank() && !t.startsWith("http://") && !t.startsWith("https://")) {
+        val t = titleList?.firstOrNull()?.trim() ?: ""
+        if (t.isNotBlank() && !t.startsWith("http://") && !t.startsWith("https://")) {
             return t
         }
-        val journalName = containerTitle?.firstOrNull()?.trim()
-        if (!journalName.isNullOrBlank()) {
+        val journalName = containerTitle?.firstOrNull()?.trim() ?: ""
+        if (journalName.isNotBlank()) {
             return "Publikasi $journalName"
         }
-        return "Artikel Ilmiah DOI ${doi ?: "Terdaftar"}"
+        return doi ?: ""
     }
 
     fun getAuthorsString(): String {
         val authors = authorList?.map { it.getFullName() }?.filter { it.isNotBlank() && it != "Penulis Anonim" }
-        return if (!authors.isNullOrEmpty()) authors.take(3).joinToString(", ") else "Penulis Terdaftar Crossref"
+        return if (!authors.isNullOrEmpty()) authors.joinToString(", ") else ""
     }
 
     fun getYear(): Int {
@@ -73,7 +78,7 @@ data class CrossrefAuthor(
 ) {
     fun getFullName(): String {
         val parts = listOfNotNull(given?.trim(), family?.trim()).filter { it.isNotBlank() }
-        return if (parts.isNotEmpty()) parts.joinToString(" ") else "Penulis Anonim"
+        return parts.joinToString(" ")
     }
 }
 

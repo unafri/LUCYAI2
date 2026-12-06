@@ -157,19 +157,20 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
     fun loginWithGoogle(name: String = "Pengguna Google", email: String = "user.device@gmail.com") {
         viewModelScope.launch(exceptionHandler) {
             val existing = repository.getSavedUserProfile()
-            val session = if (existing != null && (existing.email.equals(email, ignoreCase = true) || existing.email.isBlank())) {
+            val finalEmail = email.ifBlank { "user.device@gmail.com" }
+            val session = if (existing != null && (existing.placeBirthdayDate.isNotBlank() || existing.major.isNotBlank() || existing.university.isNotBlank())) {
                 existing.copy(
                     name = name.ifBlank { existing.name },
-                    email = email,
+                    email = finalEmail,
                     authProvider = AuthProvider.GOOGLE
                 )
             } else {
                 UserSession(
-                    name = name,
-                    email = email,
-                    placeBirthdayDate = "",
-                    major = "",
-                    university = "",
+                    name = name.ifBlank { "Pengguna Google" },
+                    email = finalEmail,
+                    placeBirthdayDate = existing?.placeBirthdayDate ?: "",
+                    major = existing?.major ?: "",
+                    university = existing?.university ?: "",
                     authProvider = AuthProvider.GOOGLE
                 )
             }
@@ -182,19 +183,20 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
     fun loginWithFacebook(name: String = "Pengguna Facebook", email: String = "user.fb@facebook.com") {
         viewModelScope.launch(exceptionHandler) {
             val existing = repository.getSavedUserProfile()
-            val session = if (existing != null && (existing.email.equals(email, ignoreCase = true) || existing.email.isBlank())) {
+            val finalEmail = email.ifBlank { "user.fb@facebook.com" }
+            val session = if (existing != null && (existing.placeBirthdayDate.isNotBlank() || existing.major.isNotBlank() || existing.university.isNotBlank())) {
                 existing.copy(
                     name = name.ifBlank { existing.name },
-                    email = email,
+                    email = finalEmail,
                     authProvider = AuthProvider.FACEBOOK
                 )
             } else {
                 UserSession(
-                    name = name,
-                    email = email,
-                    placeBirthdayDate = "",
-                    major = "",
-                    university = "",
+                    name = name.ifBlank { "Pengguna Facebook" },
+                    email = finalEmail,
+                    placeBirthdayDate = existing?.placeBirthdayDate ?: "",
+                    major = existing?.major ?: "",
+                    university = existing?.university ?: "",
                     authProvider = AuthProvider.FACEBOOK
                 )
             }
@@ -208,7 +210,7 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(exceptionHandler) {
             val existing = repository.getSavedUserProfile()
             val finalEmail = email.ifBlank { "user@gmail.com" }
-            val session = if (existing != null && (existing.email.equals(finalEmail, ignoreCase = true) || existing.email.isBlank())) {
+            val session = if (existing != null && (existing.placeBirthdayDate.isNotBlank() || existing.major.isNotBlank() || existing.university.isNotBlank())) {
                 existing.copy(
                     name = name.ifBlank { existing.name },
                     email = finalEmail,
@@ -218,9 +220,9 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
                 UserSession(
                     name = name.ifBlank { "Pengguna" },
                     email = finalEmail,
-                    placeBirthdayDate = "",
-                    major = "",
-                    university = "",
+                    placeBirthdayDate = existing?.placeBirthdayDate ?: "",
+                    major = existing?.major ?: "",
+                    university = existing?.university ?: "",
                     authProvider = AuthProvider.EMAIL
                 )
             }
@@ -305,6 +307,28 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateJournalCredibility(journal: JournalEntry, newCredibility: String) {
+        viewModelScope.launch(exceptionHandler) {
+            val updated = journal.copy(credibilityIndex = newCredibility)
+            val list = _academicJournals.value.map { if (it.id == journal.id || it.title.equals(journal.title, ignoreCase = true)) updated else it }
+            _academicJournals.value = list
+
+            // SYNC MATCHING REFERENCE CREDIBILITY INSTANTLY
+            val updatedRefs = _references.value.map { ref ->
+                if (ref.title.equals(journal.title, ignoreCase = true) || ref.id == journal.id) {
+                    ref.copy(credibilityIndex = newCredibility)
+                } else {
+                    ref
+                }
+            }
+            _references.value = updatedRefs
+            updateBibliographyWithList(updatedRefs)
+
+            val userEmail = _currentSession.value?.email ?: "user@gmail.com"
+            repository.addJournal(updated, userEmail)
+        }
+    }
+
     fun deleteJournal(journal: JournalEntry) {
         viewModelScope.launch(exceptionHandler) {
             repository.deleteJournal(journal)
@@ -322,15 +346,53 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun findMatchingJournal(title: String, doi: String = ""): JournalEntry? {
+        val cleanTitle = title.lowercase().replace(Regex("[^a-z0-9]"), "")
+        val cleanDoi = doi.lowercase().removePrefix("https://doi.org/").removePrefix("http://doi.org/").removePrefix("doi:").replace(Regex("[^a-z0-9]"), "")
+
+        return _academicJournals.value.find { journal ->
+            val jTitle = journal.title.lowercase().replace(Regex("[^a-z0-9]"), "")
+            val jDoi = journal.doi.lowercase().removePrefix("https://doi.org/").removePrefix("http://doi.org/").removePrefix("doi:").replace(Regex("[^a-z0-9]"), "")
+
+            (cleanDoi.isNotBlank() && jDoi.isNotBlank() && (cleanDoi.contains(jDoi) || jDoi.contains(cleanDoi))) ||
+            (cleanTitle.isNotBlank() && jTitle.isNotBlank() && (cleanTitle.contains(jTitle) || jTitle.contains(cleanTitle)))
+        }
+    }
+
     fun addManualReference(title: String, author: String, year: Int, isCited: Boolean, credibilityIndex: String = "SINTA 2"): Boolean {
-        if (credibilityIndex.contains("Di Bawah Standar", ignoreCase = true) || credibilityIndex.contains("Unindexed", ignoreCase = true)) {
+        // Search if matching journal ALREADY exists in Journal Repository!
+        val matchingJournal = findMatchingJournal(title)
+
+        val finalCredibility = matchingJournal?.credibilityIndex ?: credibilityIndex
+        val finalTitle = matchingJournal?.title ?: title
+        val finalAuthor = matchingJournal?.author ?: author
+        val finalYear = matchingJournal?.year ?: year
+
+        if (finalCredibility.contains("Di Bawah Standar", ignoreCase = true) || finalCredibility.contains("Unindexed", ignoreCase = true)) {
             return false // Rejects under-standard journals
         }
 
         viewModelScope.launch(exceptionHandler) {
-            val userEmail = _currentSession.value?.email ?: "shaniaputriia@gmail.com"
-            val success = repository.addReference(title, author, year, isCited, userEmail, credibilityIndex)
+            val userEmail = _currentSession.value?.email ?: "user@gmail.com"
+            val success = repository.addReference(finalTitle, finalAuthor, finalYear, isCited, userEmail, finalCredibility)
             if (success) {
+                if (matchingJournal == null) {
+                    val evalCat = repository.evaluateCategory(finalTitle, "Sains & Teknologi")
+                    val newJournal = JournalEntry(
+                        id = UUID.randomUUID().toString(),
+                        title = finalTitle,
+                        author = finalAuthor,
+                        doi = "10.1234/ref.${System.currentTimeMillis()}",
+                        category = evalCat,
+                        year = finalYear,
+                        isUserDraft = true,
+                        statusText = "TERBIT",
+                        updateTime = "Terverifikasi Referensi",
+                        credibilityIndex = finalCredibility
+                    )
+                    repository.addJournal(newJournal, userEmail)
+                    _academicJournals.value = (listOf(newJournal) + _academicJournals.value).distinctBy { it.id }
+                }
                 updateBibliographyInPaper()
             }
             _showAddReferenceDialog.value = false
@@ -341,15 +403,38 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
     fun addReferenceByDoi(doi: String) {
         if (doi.isBlank()) return
         viewModelScope.launch(exceptionHandler) {
-            val userEmail = _currentSession.value?.email ?: "shaniaputriia@gmail.com"
-            val success = repository.addReferenceByDoi(doi, userEmail)
-            if (success) {
-                updateBibliographyInPaper()
-                repository.addJournalUpdate(
-                    title = "Sitasi DOI Berhasil Ditambahkan",
-                    description = "Metadata otomatis terverifikasi dari Crossref DOI: $doi",
-                    badgeText = "DOI • Terverifikasi"
+            val userEmail = _currentSession.value?.email ?: "user@gmail.com"
+            val cleanDoi = doi.trim()
+
+            val matchingJournal = findMatchingJournal("", cleanDoi)
+
+            if (matchingJournal != null) {
+                val success = repository.addReference(
+                    title = matchingJournal.title,
+                    author = matchingJournal.author,
+                    year = matchingJournal.year,
+                    isCited = true,
+                    userEmail = userEmail,
+                    credibilityIndex = matchingJournal.credibilityIndex
                 )
+                if (success) {
+                    updateBibliographyInPaper()
+                    repository.addJournalUpdate(
+                        title = "Sitasi Jurnal Berhasil Ditambahkan",
+                        description = "Metadata otomatis dicocokkan dari Halaman Jurnal: ${matchingJournal.title}",
+                        badgeText = "${matchingJournal.credibilityIndex} • Terverifikasi"
+                    )
+                }
+            } else {
+                val success = repository.addReferenceByDoi(cleanDoi, userEmail)
+                if (success) {
+                    updateBibliographyInPaper()
+                    repository.addJournalUpdate(
+                        title = "Sitasi DOI Berhasil Ditambahkan",
+                        description = "Metadata otomatis terverifikasi dari Crossref DOI: $cleanDoi",
+                        badgeText = "DOI • Terverifikasi"
+                    )
+                }
             }
             _showAddReferenceDialog.value = false
         }
@@ -372,7 +457,16 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
             else -> "DAFTAR PUSTAKA (REFERENCES)"
         }
 
-        val refListFormatted = refs.mapIndexed { idx, ref ->
+        val syncedRefs = refs.map { ref ->
+            val matchingJournal = findMatchingJournal(ref.title)
+            if (matchingJournal != null) {
+                ref.copy(credibilityIndex = matchingJournal.credibilityIndex)
+            } else {
+                ref
+            }
+        }
+
+        val refListFormatted = syncedRefs.mapIndexed { idx, ref ->
             when (styleName.uppercase()) {
                 "IEEE STYLE", "VANCOUVER STYLE" -> "[${idx + 1}] ${ref.author}. \"${ref.title}.\" (${ref.year}). [${ref.credibilityIndex}]"
                 "MLA STYLE" -> "${ref.author}. \"${ref.title}.\" (${ref.year}). [${ref.credibilityIndex}]"

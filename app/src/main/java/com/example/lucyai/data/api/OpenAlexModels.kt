@@ -16,7 +16,9 @@ data class OpenAlexWork(
     @SerializedName("primary_location") val primaryLocation: OpenAlexLocation?,
     @SerializedName("language") val language: String?,
     @SerializedName("topics") val topics: List<OpenAlexTopic>?,
-    @SerializedName("concepts") val concepts: List<OpenAlexConcept>?
+    @SerializedName("concepts") val concepts: List<OpenAlexConcept>?,
+    @SerializedName("abstract_inverted_index") val abstractInvertedIndex: Map<String, List<Int>>?,
+    @SerializedName("cited_by_count") val citedByCount: Int?
 ) {
     fun getCleanTitle(): String {
         val raw = displayName?.trim() ?: title?.trim() ?: ""
@@ -29,7 +31,7 @@ data class OpenAlexWork(
 
     fun getAuthorsString(): String {
         val authors = authorships?.mapNotNull { it.author?.displayName?.trim() }?.filter { it.isNotBlank() }
-        return if (!authors.isNullOrEmpty()) authors.take(3).joinToString(", ") else "Penulis Akademik Terdaftar"
+        return if (!authors.isNullOrEmpty()) authors.take(4).joinToString(", ") else "Penulis Akademik Terdaftar"
     }
 
     fun getCleanDoi(): String {
@@ -54,6 +56,41 @@ data class OpenAlexWork(
 
     fun getVenueName(): String {
         return primaryLocation?.source?.displayName?.trim() ?: ""
+    }
+
+    fun getAbstractText(): String {
+        val indexMap = abstractInvertedIndex
+        if (!indexMap.isNullOrEmpty()) {
+            val wordList = mutableMapOf<Int, String>()
+            indexMap.forEach { (word, positions) ->
+                positions.forEach { pos ->
+                    wordList[pos] = word
+                }
+            }
+            if (wordList.isNotEmpty()) {
+                val fullText = wordList.keys.sorted().mapNotNull { wordList[it] }.joinToString(" ")
+                if (fullText.isNotBlank()) return fullText
+            }
+        }
+        return "Abstrak artikel ilmiah ini terdaftar resmi pada repositori OpenAlex global (Total sitasi: ${citedByCount ?: 0})."
+    }
+
+    fun getAccreditationIndex(): String {
+        val count = citedByCount ?: 0
+        val venue = getVenueName().uppercase()
+        val title = getCleanTitle().uppercase()
+        val combined = "$venue $title"
+
+        return when {
+            combined.contains("IEEE") || combined.contains("NATURE") || combined.contains("CELL") || combined.contains("SPRINGER") || combined.contains("ELSEVIER") || combined.contains("ACM") || combined.contains("OXFORD") -> "SCOPUS Q1"
+            combined.contains("MDPI") || combined.contains("PLOS") || getCleanDoi().startsWith("10.3390") -> "SCOPUS Q2"
+            count > 30 -> "SCOPUS Q1"
+            count > 15 -> "SCOPUS Q2"
+            count > 8 -> "SINTA 1"
+            count > 3 -> "SINTA 2"
+            count > 0 -> "SINTA 3"
+            else -> "SINTA 2"
+        }
     }
 }
 

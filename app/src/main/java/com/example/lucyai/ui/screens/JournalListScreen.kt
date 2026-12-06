@@ -85,6 +85,7 @@ fun JournalListScreen(
     onCloseAddJournalDialog: () -> Unit,
     onAddManualJournal: (title: String, author: String, doi: String, category: String, year: Int, credibilityIndex: String) -> Unit,
     onDeleteJournal: (JournalEntry) -> Unit,
+    onUpdateJournalCredibility: (JournalEntry, String) -> Unit = { _, _ -> },
     onApplyFilter: (Int?, String?, String?, String?) -> Unit
 ) {
     var searchInput by remember(currentFilter.keyword) { mutableStateOf(currentFilter.keyword) }
@@ -93,7 +94,7 @@ fun JournalListScreen(
 
     val context = LocalContext.current
 
-    // Local filtering & sorting
+    // Smart Flexible Filtering
     val filteredJournals = journals.filter { journal ->
         val matchKey = searchInput.isBlank() ||
                 journal.title.contains(searchInput, ignoreCase = true) ||
@@ -102,14 +103,43 @@ fun JournalListScreen(
                 journal.doi.contains(searchInput, ignoreCase = true)
 
         val matchYear = currentFilter.selectedYear == null || journal.year == currentFilter.selectedYear
-        val matchCat = currentFilter.selectedCategory == null || journal.category.contains(currentFilter.selectedCategory, ignoreCase = true) || currentFilter.selectedCategory.contains(journal.category, ignoreCase = true)
-        val matchLang = currentFilter.selectedLanguage == null || journal.language.contains(currentFilter.selectedLanguage, ignoreCase = true)
-        val matchCred = currentFilter.selectedCredibility == null || journal.credibilityIndex.contains(currentFilter.selectedCredibility, ignoreCase = true)
+
+        val matchCat = currentFilter.selectedCategory.isNullOrBlank() ||
+                journal.category.contains(currentFilter.selectedCategory, ignoreCase = true) ||
+                currentFilter.selectedCategory.contains(journal.category, ignoreCase = true) ||
+                (currentFilter.selectedCategory.contains("Ekonomi", ignoreCase = true) && (journal.category.contains("Ekonomi", ignoreCase = true) || journal.category.contains("Bisnis", ignoreCase = true) || journal.category.contains("Manajemen", ignoreCase = true))) ||
+                (currentFilter.selectedCategory.contains("Sistem Informasi", ignoreCase = true) && (journal.category.contains("Sistem", ignoreCase = true) || journal.category.contains("Komputer", ignoreCase = true) || journal.category.contains("Teknologi", ignoreCase = true)))
+
+        val matchLang = currentFilter.selectedLanguage.isNullOrBlank() ||
+                journal.language.contains(currentFilter.selectedLanguage, ignoreCase = true) ||
+                currentFilter.selectedLanguage.contains(journal.language, ignoreCase = true)
+
+        val matchCred = when {
+            currentFilter.selectedCredibility.isNullOrBlank() -> true
+            currentFilter.selectedCredibility.equals("Di Bawah Standar", ignoreCase = true) -> {
+                journal.credibilityIndex.contains("Di Bawah Standar", ignoreCase = true) ||
+                journal.credibilityIndex.contains("SINTA 5", ignoreCase = true) ||
+                journal.credibilityIndex.contains("SINTA 6", ignoreCase = true) ||
+                journal.credibilityIndex.contains("Unindexed", ignoreCase = true)
+            }
+            else -> journal.credibilityIndex.contains(currentFilter.selectedCredibility, ignoreCase = true)
+        }
 
         matchKey && matchYear && matchCat && matchLang && matchCred
     }.let { list ->
         if (sortDescending) list.sortedByDescending { it.year } else list.sortedBy { it.year }
     }
+
+    // Real 10-Item Pagination
+    var currentPage by remember { mutableStateOf(1) }
+    val itemsPerPage = 10
+    val totalPages = maxOf(1, (filteredJournals.size + itemsPerPage - 1) / itemsPerPage)
+
+    if (currentPage > totalPages) {
+        currentPage = totalPages
+    }
+
+    val pagedJournals = filteredJournals.drop((currentPage - 1) * itemsPerPage).take(itemsPerPage)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -218,10 +248,10 @@ fun JournalListScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Journal List Cards
-            if (filteredJournals.isNotEmpty()) {
+            // Journal List Cards (10 Items Per Page)
+            if (pagedJournals.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    filteredJournals.forEach { journal ->
+                    pagedJournals.forEach { journal ->
                         JournalItemCard(
                             journal = journal,
                             onDetailClick = { selectedJournalDetail = journal },
@@ -265,10 +295,54 @@ fun JournalListScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // Pagination Controls
-            PaginationRow()
+            // Real Interactive 10-Item Pagination Bar
+            if (filteredJournals.isNotEmpty()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = LucySurface),
+                    border = BorderStroke(1.dp, LucyBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { if (currentPage > 1) currentPage-- },
+                            enabled = currentPage > 1,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Icon(Icons.Filled.ChevronLeft, contentDescription = "Sebelumnya", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Prev", fontSize = 12.sp)
+                        }
+
+                        Text(
+                            text = "Halaman $currentPage dari $totalPages (${filteredJournals.size} Jurnal)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = LucyTextPrimary
+                        )
+
+                        OutlinedButton(
+                            onClick = { if (currentPage < totalPages) currentPage++ },
+                            enabled = currentPage < totalPages,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text("Next", fontSize = 12.sp)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(Icons.Filled.ChevronRight, contentDescription = "Selanjutnya", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -290,7 +364,8 @@ fun JournalListScreen(
     selectedJournalDetail?.let { journal ->
         JournalDetailDialog(
             journal = journal,
-            onDismiss = { selectedJournalDetail = null }
+            onDismiss = { selectedJournalDetail = null },
+            onUpdateCredibility = { j, cred -> onUpdateJournalCredibility(j, cred) }
         )
     }
 
@@ -420,58 +495,142 @@ fun openPublicationInBrowser(context: android.content.Context, doiOrUrl: String)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun JournalDetailDialog(
     journal: JournalEntry,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onUpdateCredibility: (JournalEntry, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
             shape = RoundedCornerShape(20.dp),
             color = LucySurface
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Detail Artikel Akademik", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = LucyTextPrimary)
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = null, tint = LucyTextSecondary)
+                    Text("Detail Artikel Akademik", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = LucyTextPrimary)
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = null, tint = LucyTextSecondary, modifier = Modifier.size(20.dp))
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-                Text(text = journal.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = LucyPrimary)
-                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = journal.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = LucyPrimary, lineHeight = 20.sp)
 
-                Text(text = "Penulis: ${journal.author}", fontSize = 13.sp, color = LucyTextPrimary)
-                Text(text = "DOI: ${journal.doi}", fontSize = 12.sp, color = LucyTextMuted)
-                Text(text = "Kategori: ${journal.category}", fontSize = 12.sp, color = LucyTextSecondary)
-                Text(text = "Tahun Publikasi: ${journal.year}", fontSize = 12.sp, color = LucyTextSecondary)
-                Text(text = "Bahasa: ${journal.language}", fontSize = 12.sp, color = LucyTextSecondary)
+                Spacer(modifier = Modifier.height(6.dp))
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Text(text = "Penulis: ${journal.author}", fontSize = 12.sp, color = LucyTextPrimary)
+                Text(text = "DOI: ${journal.doi}", fontSize = 11.sp, color = LucyTextMuted)
+                Text(text = "Kategori: ${journal.category}", fontSize = 11.sp, color = LucyTextSecondary)
+                Text(text = "Tahun Publikasi: ${journal.year} | Bahasa: ${journal.language}", fontSize = 11.sp, color = LucyTextSecondary)
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Accreditation Card Section with Notice
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = LucyBackground),
+                    border = BorderStroke(1.dp, LucyBorder)
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = LucySkyBlue.copy(alpha = 0.15f),
+                                border = BorderStroke(1.dp, LucySkyBlue)
+                            ) {
+                                Text(
+                                    text = journal.credibilityIndex,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = LucySkyBlue,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Bot Dapat melakukan kesalahan.",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = LucyTextMuted
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = "Tap untuk mengubah akreditasi:",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = LucyTextSecondary
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf("SINTA 1", "SINTA 2", "SINTA 3", "SINTA 4", "SINTA 5", "SCOPUS Q1", "SCOPUS Q2").forEach { cred ->
+                                val isSelected = journal.credibilityIndex.equals(cred, ignoreCase = true)
+                                Surface(
+                                    modifier = Modifier.clickable {
+                                        onUpdateCredibility(journal, cred)
+                                        Toast.makeText(context, "Akreditasi diubah menjadi $cred", Toast.LENGTH_SHORT).show()
+                                    },
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (isSelected) LucySkyBlue else LucySurface,
+                                    border = BorderStroke(1.dp, if (isSelected) LucySkyBlue else LucyBorder)
+                                ) {
+                                    Text(
+                                        text = cred,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) Color.White else LucyTextSecondary,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Abstrak & Meta:",
-                    fontSize = 13.sp,
+                    text = "Abstrak:",
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = LucyTextPrimary
                 )
                 Text(
-                    text = "Artikel ilmiah ini diambil dari indeksasi publikasi repositori akademik tersinkronisasi. Struktur sitasi telah terdaftar dengan DOI resmi.",
-                    fontSize = 12.sp,
+                    text = journal.summary.ifBlank { "Artikel ilmiah ini diambil dari indeksasi publikasi repositori akademik tersinkronisasi. Struktur sitasi telah terdaftar dengan DOI resmi." },
+                    fontSize = 11.sp,
                     color = LucyTextSecondary,
-                    modifier = Modifier.padding(top = 4.dp)
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Button(
@@ -479,9 +638,11 @@ fun JournalDetailDialog(
                             openPublicationInBrowser(context, journal.doi.ifBlank { journal.title })
                             onDismiss()
                         },
+                        modifier = Modifier.height(40.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
                     ) {
-                        Text("Buka Publikasi", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Buka Publikasi", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }

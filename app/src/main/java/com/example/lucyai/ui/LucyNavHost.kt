@@ -153,6 +153,7 @@ fun LucyMainApp(
                             viewModel.addManualJournal(title, author, doi, cat, yr, cred)
                         },
                         onDeleteJournal = { viewModel.deleteJournal(it) },
+                        onUpdateJournalCredibility = { j, cred -> viewModel.updateJournalCredibility(j, cred) },
                         onApplyFilter = { yr, cat, lang, cred -> viewModel.applyFilter(yr, cat, lang, cred) }
                     )
                     2 -> ParaphraseScreen(
