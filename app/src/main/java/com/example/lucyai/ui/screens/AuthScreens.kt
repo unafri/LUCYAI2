@@ -205,6 +205,7 @@ fun LoginScreen(
                         leadingIcon = {
                             Icon(Icons.Filled.Person, contentDescription = null, tint = LucyTextSecondary)
                         },
+                        isError = loginError != null && nameInput.isBlank(), // ini baru
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -232,6 +233,7 @@ fun LoginScreen(
                                 )
                             }
                         },
+                        isError = loginError != null && passwordInput.length <6, // ini baru
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -450,6 +452,7 @@ fun RegisterScreen(
                         leadingIcon = {
                             Icon(Icons.Filled.Person, contentDescription = null, tint = LucyTextSecondary)
                         },
+                        isError = registerError != null && nameInput.isBlank(), // ini baru
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -468,6 +471,8 @@ fun RegisterScreen(
                         leadingIcon = {
                             Icon(Icons.Filled.Email, contentDescription = null, tint = LucyTextSecondary)
                         },
+                        isError = registerError != null && !android.util.Patterns.EMAIL_ADDRESS.matcher(emailInput.trim()).matches(), // ini baru
+                        singleLine = true,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -495,6 +500,7 @@ fun RegisterScreen(
                                 )
                             }
                         },
+                        isError = registerError != null && passwordInput.length < 6, // ini baru
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
