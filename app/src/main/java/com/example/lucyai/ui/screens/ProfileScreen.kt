@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -48,7 +50,6 @@ import com.example.lucyai.ui.theme.LucyPrimary
 import com.example.lucyai.ui.theme.LucyPrimaryLight
 import com.example.lucyai.ui.theme.LucySkyBlue
 import com.example.lucyai.ui.theme.LucySurface
-import com.example.lucyai.ui.theme.LucyTextMuted
 import com.example.lucyai.ui.theme.LucyTextPrimary
 import com.example.lucyai.ui.theme.LucyTextSecondary
 
@@ -60,14 +61,28 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
 
+    // Split saved major into Major & Research Focus if formatted with " — "
+    val savedMajorParts = userSession.major.split(" — ", limit = 2)
     var nameInput by remember(userSession) { mutableStateOf(userSession.name) }
     var placeBirthdayDateInput by remember(userSession) { mutableStateOf(userSession.placeBirthdayDate) }
-    var majorInput by remember(userSession) { mutableStateOf(userSession.major) }
+    var majorInput by remember(userSession) { mutableStateOf(savedMajorParts.getOrElse(0) { "" }) }
+    var researchFocusInput by remember(userSession) { mutableStateOf(savedMajorParts.getOrElse(1) { "" }) }
     var universityInput by remember(userSession) { mutableStateOf(userSession.university) }
     var emailInput by remember(userSession) { mutableStateOf(userSession.email) }
 
+    var saveErrorMessage by remember { mutableStateOf<String?>(null) }
+    var saveSuccessMessage by remember { mutableStateOf<String?>(null) }
+
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
     var showLogoutSuccessDialog by remember { mutableStateOf(false) }
+
+    val quickFields = listOf(
+        "Teknik Informatika & AI",
+        "Sistem Informasi",
+        "Ekonomi & Manajemen",
+        "Kesehatan & Kedokteran",
+        "Hukum & Sosial"
+    )
 
     Column(
         modifier = Modifier
@@ -76,16 +91,14 @@ fun ProfileScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        // Title
         Text(
-            text = "Edit Profile",
+            text = "Edit Profile & Preferensi AI",
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
             color = LucyTextPrimary,
             modifier = Modifier.padding(bottom = 16.dp)
         )
 
-        // Main Edit Profile Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -98,7 +111,6 @@ fun ProfileScreen(
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Profile Avatar Image
                 Box(
                     modifier = Modifier
                         .size(80.dp)
@@ -116,7 +128,6 @@ fun ProfileScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Name
                 Text(
                     text = userSession.name,
                     fontSize = 20.sp,
@@ -126,13 +137,18 @@ fun ProfileScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Field 0: Nama Lengkap / Username
+                // Field 0: Nama Lengkap
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Nama Lengkap / Username", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyTextSecondary)
+                    Text("Nama Lengkap / Username *", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyTextSecondary)
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = nameInput,
-                        onValueChange = { nameInput = it },
+                        onValueChange = {
+                            nameInput = it
+                            saveErrorMessage = null
+                            saveSuccessMessage = null
+                        },
+                        isError = saveErrorMessage != null && nameInput.isBlank(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -147,9 +163,9 @@ fun ProfileScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Field 1: Place, birthday date
+                // Field 1: Tempat, Tanggal Lahir
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Place, birthday date", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyTextSecondary)
+                    Text("Tempat, Tanggal Lahir", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyTextSecondary)
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = placeBirthdayDateInput,
@@ -168,13 +184,17 @@ fun ProfileScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Field 2: Major
+                // Field 2: Jurusan / Program Studi
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Major", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyTextSecondary)
+                    Text("Program Studi / Jurusan", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyTextSecondary)
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = majorInput,
-                        onValueChange = { majorInput = it },
+                        onValueChange = {
+                            majorInput = it
+                            saveSuccessMessage = null
+                        },
+                        placeholder = { Text("Contoh: Teknik Informatika", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -189,9 +209,54 @@ fun ProfileScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Field 3: Universities
+                // Field 2B: Preferensi Bidang Keilmuan / Topik Skripsi (Anti-Halusinasi AI)
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Universities", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyTextSecondary)
+                    Text("Bidang Keilmuan / Topik Skripsi (Konteks AI)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyPrimary)
+                    Text(
+                        text = "Membantu AI menjaga istilah akademik tetap sesuai bidang riset Anda.",
+                        fontSize = 11.sp,
+                        color = LucyTextSecondary,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
+                    )
+                    OutlinedTextField(
+                        value = researchFocusInput,
+                        onValueChange = {
+                            researchFocusInput = it
+                            saveSuccessMessage = null
+                        },
+                        placeholder = { Text("Contoh: Machine Learning, NLP, Analisis Sentimen", fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = LucyPrimary,
+                            unfocusedBorderColor = LucyBorder,
+                            focusedContainerColor = Color(0xFFF7F9FC),
+                            unfocusedContainerColor = Color(0xFFF7F9FC)
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        quickFields.forEach { preset ->
+                            FilterChip(
+                                selected = researchFocusInput.equals(preset, ignoreCase = true),
+                                onClick = { researchFocusInput = preset },
+                                label = { Text(preset, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Field 3: Universitas
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("Universitas / Institusi", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyTextSecondary)
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = universityInput,
@@ -212,11 +277,16 @@ fun ProfileScreen(
 
                 // Field 4: Email
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Email", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyTextSecondary)
+                    Text("Email *", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = LucyTextSecondary)
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = emailInput,
-                        onValueChange = { emailInput = it },
+                        onValueChange = {
+                            emailInput = it
+                            saveErrorMessage = null
+                            saveSuccessMessage = null
+                        },
+                        isError = saveErrorMessage != null && !android.util.Patterns.EMAIL_ADDRESS.matcher(emailInput.trim()).matches(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -229,16 +299,64 @@ fun ProfileScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(28.dp))
+                if (saveErrorMessage != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = saveErrorMessage!!,
+                        color = Color(0xFFD32F2F),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
-                // Save Data Button
+                if (saveSuccessMessage != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = saveSuccessMessage!!,
+                        color = Color(0xFF2E7D32),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                // Save Data Button with Validation
                 Button(
                     onClick = {
-                        try {
-                            onSaveData(nameInput, placeBirthdayDateInput, majorInput, universityInput, emailInput)
-                            Toast.makeText(context, "Data profil berhasil diperbarui", Toast.LENGTH_SHORT).show()
-                        } catch (e: Exception) {
-                            // Safe catch
+                        val cleanName = nameInput.trim()
+                        val cleanEmail = emailInput.trim()
+                        when {
+                            cleanName.isBlank() -> {
+                                saveErrorMessage = "Gagal menyimpan: Nama lengkap tidak boleh kosong."
+                                saveSuccessMessage = null
+                            }
+                            !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() -> {
+                                saveErrorMessage = "Gagal menyimpan: Format alamat email tidak valid."
+                                saveSuccessMessage = null
+                            }
+                            else -> {
+                                try {
+                                    val combinedAcademicContext = listOf(majorInput.trim(), researchFocusInput.trim())
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" — ")
+                                    onSaveData(
+                                        cleanName,
+                                        placeBirthdayDateInput.trim(),
+                                        combinedAcademicContext,
+                                        universityInput.trim(),
+                                        cleanEmail
+                                    )
+                                    saveErrorMessage = null
+                                    saveSuccessMessage = "Profil & preferensi bidang keilmuan berhasil disimpan!"
+                                    Toast.makeText(context, "Data profil berhasil diperbarui", Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    saveErrorMessage = "Terjadi kesalahan saat menyimpan profil: ${e.message ?: "Coba lagi"}"
+                                    saveSuccessMessage = null
+                                }
+                            }
                         }
                     },
                     modifier = Modifier
@@ -247,14 +365,14 @@ fun ProfileScreen(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
                 ) {
-                    Text("Save Data", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Simpan Profil & Preferensi AI", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Support Card
+        // Session & Security Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -263,19 +381,23 @@ fun ProfileScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Support",
+                    text = "Keamanan Akun & Sesi",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = LucyTextPrimary
                 )
-
-                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Keluar akan menghapus sesi aktif terenkripsi dari perangkat ini.",
+                    fontSize = 12.sp,
+                    color = LucyTextSecondary,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                )
 
                 Text(
-                    text = "Logout",
+                    text = "Keluar & Reset Sesi Aman",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = LucyPrimary,
+                    color = Color(0xFFD32F2F),
                     modifier = Modifier.clickable { showLogoutConfirmDialog = true }
                 )
             }
@@ -284,7 +406,6 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(24.dp))
     }
 
-    // Component 8: Logout Confirm Dialog Bubble
     if (showLogoutConfirmDialog) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { showLogoutConfirmDialog = false }) {
             androidx.compose.material3.Surface(
@@ -297,7 +418,7 @@ fun ProfileScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Apakah anda yakin ingin keluar?",
+                        text = "Apakah Anda yakin ingin keluar dan mereset sesi aktif?",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = LucyTextPrimary
@@ -329,9 +450,9 @@ fun ProfileScreen(
                                 .weight(1f)
                                 .height(44.dp),
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
                         ) {
-                            Text("Ya", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Keluar", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -339,7 +460,6 @@ fun ProfileScreen(
         }
     }
 
-    // Component 9: Logout Success Popup (Exact Screenshot Match)
     if (showLogoutSuccessDialog) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { }) {
             androidx.compose.material3.Surface(
@@ -352,7 +472,7 @@ fun ProfileScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Selamat! Anda berhasil keluar.",
+                        text = "Sesi aman direset. Anda berhasil keluar.",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = LucyTextPrimary
