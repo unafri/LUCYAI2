@@ -563,7 +563,7 @@ class JournalRepository(context: Context? = null) {
                 }
 
                 // 2. Real Generative Public AI Engine (GPT-4o-mini / Llama-3 - No API Key Required)
-                // val fullPrompt = "Anda adalah AI Asisten Akademik Lucy. Parafrase teks berikut secara murni dengan mengubah struktur sintaksis dan kosakata menjadi ragam bahasa ilmiah baku, formal, koheren, dan bebas plagiarisme tanpa mengubah makna asli:\n\n$inputText"
+                val fullPrompt = "Anda adalah AI Asisten Akademik Lucy. Parafrase teks berikut secara murni dengan mengubah struktur sintaksis dan kosakata menjadi ragam bahasa ilmiah baku, formal, koheren, dan bebas plagiarisme tanpa mengubah makna asli:\n\n$inputText"
                 val encodedPrompt = java.net.URLEncoder.encode(fullPrompt, "UTF-8")
 
                 val okHttpClient = okhttp3.OkHttpClient.Builder()
