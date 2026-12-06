@@ -105,6 +105,7 @@ fun LoginScreen(
     var emailInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var loginError by remember { mutableStateOf<String?>(null) }
 
     var showGoogleDeviceDialog by remember { mutableStateOf(false) }
     var showFacebookDeviceDialog by remember { mutableStateOf(false) }
@@ -392,6 +393,7 @@ fun RegisterScreen(
     var emailInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var registerError by remember { mutableStateOf<String?>(null) }
 
     var showRegisterGoogleDialog by remember { mutableStateOf(false) }
     var showRegisterFacebookDialog by remember { mutableStateOf(false) }
@@ -472,7 +474,6 @@ fun RegisterScreen(
                             Icon(Icons.Filled.Email, contentDescription = null, tint = LucyTextSecondary)
                         },
                         isError = registerError != null && !android.util.Patterns.EMAIL_ADDRESS.matcher(emailInput.trim()).matches(), // ini baru
-                        singleLine = true,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
