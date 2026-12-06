@@ -535,8 +535,12 @@ class JournalRepository(context: Context? = null) {
     }
 
     // Gemini & Public AI Generative Academic Paraphrasing
-    suspend fun paraphraseWithGemini(inputText: String, apiKey: String? = null): String {
+    suspend fun paraphraseWithGemini(inputText: String, apiKey: String? = null, academicContext: String = ""): String {
         if (inputText.isBlank()) return "Masukkan teks yang ingin diperbaiki."
+
+        val fieldInstruction = if (academicContext.isNotBlank()) {
+            " Konteks bidang keilmuan & topik riset pengguna adalah: \"$academicContext\". Pertahankan istilah teknis yang relevan dengan bidang tersebut dan hindari mengarang konsep di luar disiplin ilmu pengguna."
+        } else ""
 
         return withContext(Dispatchers.IO) {
             try {
@@ -544,7 +548,11 @@ class JournalRepository(context: Context? = null) {
                 if (!apiKey.isNullOrBlank()) {
                     val prompt = "Anda adalah AI Asisten Akademik Lucy. Lakukan parafrase murni pada teks berikut. Ubah struktur kalimat dan kosakata secara menyeluruh menjadi ragam bahasa ilmiah baku, koheren, formal, dan bebas plagiarisme tanpa mengubah makna asli naskah:\n\n$inputText"
                     val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
-                    val response = runCatching { NetworkClient.geminiService.generateContent(apiKey = apiKey, request = request) }.getOrNull()
+                    val response = if (!apiKey.isNullOrBlank()) {
+                    runCatching { NetworkClient.geminiService.generateContent(apiKey = apiKey, request = request) }.getOrNull()
+                    } else {
+                        runCatching { NetworkClient.geminiService.generateContent(request = request) }.getOrNull()
+                    }
 
                     if (response != null && response.isSuccessful) {
                         val reply = response.body()?.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
@@ -555,7 +563,7 @@ class JournalRepository(context: Context? = null) {
                 }
 
                 // 2. Real Generative Public AI Engine (GPT-4o-mini / Llama-3 - No API Key Required)
-                val fullPrompt = "Anda adalah AI Asisten Akademik Lucy. Parafrase teks berikut secara murni dengan mengubah struktur sintaksis dan kosakata menjadi ragam bahasa ilmiah baku, formal, koheren, dan bebas plagiarisme tanpa mengubah makna asli:\n\n$inputText"
+                // val fullPrompt = "Anda adalah AI Asisten Akademik Lucy. Parafrase teks berikut secara murni dengan mengubah struktur sintaksis dan kosakata menjadi ragam bahasa ilmiah baku, formal, koheren, dan bebas plagiarisme tanpa mengubah makna asli:\n\n$inputText"
                 val encodedPrompt = java.net.URLEncoder.encode(fullPrompt, "UTF-8")
 
                 val okHttpClient = okhttp3.OkHttpClient.Builder()
@@ -620,8 +628,12 @@ class JournalRepository(context: Context? = null) {
         return paraphrasedSentences.joinToString(" ")
     }
 
-    suspend fun fixJournalWithGemini(paperContent: String): String {
+    suspend fun fixJournalWithGemini(paperContent: String, academicContext: String = "" ): String {
         if (paperContent.isBlank()) return paperContent
+
+        val fieldInstruction = if (academicContext.isNotBlank()) {
+            " Sesuaikan istilah dan gaya penulisan dengan bidang keilmuan pengguna: \"$academicContext\". Jangan menambah data atau klaim fiktif (anti-halusinasi)."
+        } else ""
 
         return withContext(Dispatchers.IO) {
             try {
