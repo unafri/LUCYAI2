@@ -535,36 +535,38 @@ class JournalRepository(context: Context? = null) {
     }
 
     // Gemini & Public AI Generative Academic Paraphrasing
-    suspend fun paraphraseWithGemini(inputText: String, apiKey: String? = null, academicContext: String = ""): String {
+   suspend fun paraphraseWithGemini(
+        inputText: String,
+        apiKey: String? = null,
+        academicContext: String = ""
+    ): String {
         if (inputText.isBlank()) return "Masukkan teks yang ingin diperbaiki."
 
         val fieldInstruction = if (academicContext.isNotBlank()) {
             " Konteks bidang keilmuan & topik riset pengguna adalah: \"$academicContext\". Pertahankan istilah teknis yang relevan dengan bidang tersebut dan hindari mengarang konsep di luar disiplin ilmu pengguna."
         } else ""
 
+        val prompt = "Anda adalah AI Asisten Akademik Lucy.$fieldInstruction Lakukan parafrase murni pada teks berikut. Ubah struktur kalimat dan kosakata secara menyeluruh menjadi ragam bahasa ilmiah baku, koheren, formal, dan bebas plagiarisme tanpa mengubah makna asli naskah:\n\n$inputText"
+
         return withContext(Dispatchers.IO) {
             try {
-                // 1. Try Direct Gemini REST API (if user provided AI Studio key AIzaSy...)
-                if (!apiKey.isNullOrBlank()) {
-                    val prompt = "Anda adalah AI Asisten Akademik Lucy. Lakukan parafrase murni pada teks berikut. Ubah struktur kalimat dan kosakata secara menyeluruh menjadi ragam bahasa ilmiah baku, koheren, formal, dan bebas plagiarisme tanpa mengubah makna asli naskah:\n\n$inputText"
-                    val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
-                    val response = if (!apiKey.isNullOrBlank()) {
+                // 1. Try Direct Gemini REST API (falls back to BuildConfig.GEMINI_API_KEY if apiKey is blank)
+                val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
+                val response = if (!apiKey.isNullOrBlank()) {
                     runCatching { NetworkClient.geminiService.generateContent(apiKey = apiKey, request = request) }.getOrNull()
-                    } else {
-                        runCatching { NetworkClient.geminiService.generateContent(request = request) }.getOrNull()
-                    }
+                } else {
+                    runCatching { NetworkClient.geminiService.generateContent(request = request) }.getOrNull()
+                }
 
-                    if (response != null && response.isSuccessful) {
-                        val reply = response.body()?.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
-                        if (!reply.isNullOrBlank()) {
-                            return@withContext reply.trim()
-                        }
+                if (response != null && response.isSuccessful) {
+                    val reply = response.body()?.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
+                    if (!reply.isNullOrBlank()) {
+                        return@withContext reply.trim()
                     }
                 }
 
-                // 2. Real Generative Public AI Engine (GPT-4o-mini / Llama-3 - No API Key Required)
-                val fullPrompt = "Anda adalah AI Asisten Akademik Lucy. Parafrase teks berikut secara murni dengan mengubah struktur sintaksis dan kosakata menjadi ragam bahasa ilmiah baku, formal, koheren, dan bebas plagiarisme tanpa mengubah makna asli:\n\n$inputText"
-                val encodedPrompt = java.net.URLEncoder.encode(fullPrompt, "UTF-8")
+                // 2. Real Generative Public AI Engine fallback
+                val encodedPrompt = java.net.URLEncoder.encode(prompt, "UTF-8")
 
                 val okHttpClient = okhttp3.OkHttpClient.Builder()
                     .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
@@ -628,7 +630,7 @@ class JournalRepository(context: Context? = null) {
         return paraphrasedSentences.joinToString(" ")
     }
 
-    suspend fun fixJournalWithGemini(paperContent: String, academicContext: String = "" ): String {
+    suspend fun fixJournalWithGemini(paperContent: String, academicContext: String = ""): String {
         if (paperContent.isBlank()) return paperContent
 
         val fieldInstruction = if (academicContext.isNotBlank()) {
@@ -637,7 +639,7 @@ class JournalRepository(context: Context? = null) {
 
         return withContext(Dispatchers.IO) {
             try {
-                val prompt = "Anda adalah AI editor jurnal internasional Lucy. Perbaiki dan tingkatkan struktur, tata bahasa, dan gaya akademis dari draf naskah jurnal berikut:\n\n$paperContent"
+                val prompt = "Anda adalah AI editor jurnal internasional Lucy.$fieldInstruction Perbaiki dan tingkatkan struktur, tata bahasa, dan gaya akademis dari draf naskah jurnal berikut:\n\n$paperContent"
                 val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
                 val response = runCatching { NetworkClient.geminiService.fixJournalContent(request = request) }.getOrNull()
                 if (response != null && response.isSuccessful) {
@@ -654,12 +656,16 @@ class JournalRepository(context: Context? = null) {
         }
     }
 
-    suspend fun analyzeErrorsWithGemini(paperContent: String): List<ErrorDetailModel> {
+    suspend fun analyzeErrorsWithGemini(paperContent: String, academicContext: String = ""): List<ErrorDetailModel> {
         if (paperContent.isBlank()) return emptyList()
+
+        val fieldInstruction = if (academicContext.isNotBlank()) {
+            " Evaluasi kesesuaian istilah dengan bidang keilmuan \"$academicContext\"."
+        } else ""
 
         return withContext(Dispatchers.IO) {
             try {
-                val prompt = "Anda adalah AI Audit Jurnal Lucy. Analisis naskah akademik berikut dan sebutkan 2-3 kesalahan atau kelemahan spesifik (tata bahasa, format, sitasi, atau struktur) yang terdapat pada naskah ini. Tuliskan setiap temuan sebagai 1 kalimat singkat per baris tanpa penomoran:\n\n$paperContent"
+                val prompt = "Anda adalah AI Audit Jurnal Lucy.$fieldInstruction Analisis naskah akademik berikut dan sebutkan 2-3 kesalahan atau kelemahan spesifik (tata bahasa, format, sitasi, atau struktur) yang terdapat pada naskah ini. Tuliskan setiap temuan sebagai 1 kalimat singkat per baris tanpa penomoran:\n\n$paperContent"
                 val request = GeminiRequest(listOf(GeminiContent(listOf(GeminiPart(prompt)))))
                 val response = runCatching { NetworkClient.geminiService.fixJournalContent(request = request) }.getOrNull()
                 if (response != null && response.isSuccessful) {
@@ -673,30 +679,9 @@ class JournalRepository(context: Context? = null) {
                         }
                     }
                 }
-
-                // Contextual fallback based on paper text
-                val fallbackList = mutableListOf<ErrorDetailModel>()
-                if (paperContent.contains("THIS IS YOUR TITLE", ignoreCase = true)) {
-                    fallbackList.add(ErrorDetailModel("e1", "Judul naskah masih menggunakan placeholder bawaan template", false))
-                }
-                if (!paperContent.contains("REFERENCES", ignoreCase = true) && !paperContent.contains("DAFTAR PUSTAKA", ignoreCase = true)) {
-                    fallbackList.add(ErrorDetailModel("e2", "Bagian Daftar Pustaka / Referensi belum ditemukan pada naskah", false))
-                }
-                if (paperContent.contains("I ") || paperContent.contains(" YOU ")) {
-                    fallbackList.add(ErrorDetailModel("e3", "Penggunaan kata ganti orang pertama/kedua (I/You) dalam gaya penulisan akademik", false))
-                }
-                if (fallbackList.isEmpty()) {
-                    fallbackList.add(ErrorDetailModel("e1", "Beberapa kalimat pendahuluan memerlukan peningkatan koherensi nada ilmiah", false))
-                }
-                fallbackList
-            } catch (_: Throwable) {
-                listOf(
-                    ErrorDetailModel("e1", "Struktur tata bahasa memerlukan penyesuaian gaya penulisan akademik baku", false)
-                )
             }
         }
-    }
-
+                
     suspend fun reformatJournalTemplateWithGemini(paperContent: String, styleName: String): String {
         if (paperContent.isBlank()) return paperContent
 
