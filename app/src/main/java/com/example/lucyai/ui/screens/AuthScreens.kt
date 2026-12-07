@@ -1067,7 +1067,7 @@ fun ForgotPasswordDialog(
                                     onPasswordReset(cleanEmail, newPasswordInput)
                                 }
                             }
-                        }
+                        },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
                     ) {
