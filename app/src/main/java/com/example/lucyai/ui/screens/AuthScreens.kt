@@ -109,6 +109,7 @@ fun LoginScreen(
 
     var showGoogleDeviceDialog by remember { mutableStateOf(false) }
     var showFacebookDeviceDialog by remember { mutableStateOf(false) }
+    var showForgotPasswordDialog by remember { mutableStateOf(false) } // baru
 
     val googleAccountPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -273,7 +274,7 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = { }) {
+                        TextButton(onClick = { showForgotPasswordDialog = true }) {
                             Text("Lupa Password?", fontSize = 13.sp, color = LucyTextSecondary)
                         }
                     }
@@ -377,6 +378,19 @@ fun LoginScreen(
                 showFacebookDeviceDialog = false
                 onLoginSuccess(name, email)
                 Toast.makeText(context, "Terhubung dengan Akun Facebook: $email", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    if (showForgotPasswordDialog) {
+        ForgotPasswordDialog(
+            initialEmail = if (nameInput.contains("@")) nameInput.trim() else "",
+            onDismiss = { showForgotPasswordDialog = false },
+            onPasswordReset = { email, newPassword ->
+                showForgotPasswordDialog = false
+                nameInput = email
+                passwordInput = newPassword
+                Toast.makeText(context, "Password berhasil diperbarui! Silakan klik Masuk.", Toast.LENGTH_LONG).show()
             }
         )
     }
@@ -825,6 +839,160 @@ fun DevicePerplexityAccountChooser(
                         colors = ButtonDefaults.buttonColors(containerColor = LucyPrimary)
                     ) {
                         Text("Hubungkan Akun", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ForgotPasswordDialog(
+    initialEmail: String = "",
+    onDismiss: () -> Unit,
+    onPasswordReset: (email: String, newPassword: String) -> Unit
+) {
+    val context = LocalContext.current
+    var emailInput by remember { mutableStateOf(initialEmail) }
+    var newPasswordInput by remember { mutableStateOf("") }
+    var confirmPasswordInput by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = LucySurface
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = "Reset Password",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = LucyTextPrimary
+                )
+                Text(
+                    text = "Masukkan email terdaftar dan buat password baru Anda.",
+                    fontSize = 12.sp,
+                    color = LucyTextSecondary,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+                )
+
+                OutlinedTextField(
+                    value = emailInput,
+                    onValueChange = {
+                        emailInput = it
+                        errorMessage = null
+                    },
+                    label = { Text("Email Terdaftar") },
+                    leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                    isError = errorMessage != null && !android.util.Patterns.EMAIL_ADDRESS.matcher(emailInput.trim()).matches(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = LucyPrimary,
+                        unfocusedBorderColor = LucyBorder
+                    )
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = newPasswordInput,
+                    onValueChange = {
+                        newPasswordInput = it
+                        errorMessage = null
+                    },
+                    label = { Text("Password Baru (min. 6 karakter)") },
+                    leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                contentDescription = null
+                            )
+                        }
+                    },
+                    isError = errorMessage != null && newPasswordInput.length < 6,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = LucyPrimary,
+                        unfocusedBorderColor = LucyBorder
+                    )
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = confirmPasswordInput,
+                    onValueChange = {
+                        confirmPasswordInput = it
+                        errorMessage = null
+                    },
+                    label = { Text("Konfirmasi Password Baru") },
+                    leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                    isError = errorMessage != null && confirmPasswordInput != newPasswordInput,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = LucyPrimary,
+                        unfocusedBorderColor = LucyBorder
+                    )
+                )
+
+                if (errorMessage != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = errorMessage!!,
+                        color = Color(0xFFD32F2F),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Batal", color = LucyTextSecondary)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val cleanEmail = emailInput.trim()
+                            when {
+                                !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() -> {
+                                    errorMessage = "Format alamat email tidak valid."
+                                }
+                                newPasswordInput.length < 6 -> {
+                                    errorMessage = "Password baru minimal 6 karakter."
+                                }
+                                newPasswordInput != confirmPasswordInput -> {
+                                    errorMessage = "Konfirmasi password tidak cocok."
+                                }
+                                else -> {
+                                    // Save encrypted/hashed password locally for the account
+                                    val prefs = context.getSharedPreferences("lucy_auth_prefs", Context.MODE_PRIVATE)
+                                    val encryptedPass = com.example.lucyai.security.SecurityManager.encryptData(newPasswordInput)
+                                    prefs.edit().putString("pass_$cleanEmail", encryptedPass).apply()
+                                    onPasswordReset(cleanEmail, newPasswordInput)
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
+                    ) {
+                        Text("Simpan Password", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
