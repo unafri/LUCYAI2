@@ -1,4 +1,4 @@
-name: Build LUCYAI2 Debug APK
+name: Build LUCY-AI Debug APK
 
 on:
   push:
