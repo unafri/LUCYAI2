@@ -1,5 +1,6 @@
 package com.example.lucyai.ui.screens
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -15,21 +16,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,9 +51,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.lucyai.data.UserSession
+import com.example.lucyai.security.SecurityManager
 import com.example.lucyai.ui.theme.LucyBackground
 import com.example.lucyai.ui.theme.LucyBorder
 import com.example.lucyai.ui.theme.LucyPrimary
@@ -73,6 +87,7 @@ fun ProfileScreen(
     var saveErrorMessage by remember { mutableStateOf<String?>(null) }
     var saveSuccessMessage by remember { mutableStateOf<String?>(null) }
 
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showLogoutConfirmDialog by remember { mutableStateOf(false) }
     var showLogoutSuccessDialog by remember { mutableStateOf(false) }
 
@@ -135,6 +150,16 @@ fun ProfileScreen(
                     color = LucyTextPrimary
                 )
 
+                if (userSession.major.isNotBlank()) {
+                    Text(
+                        text = userSession.major,
+                        fontSize = 12.sp,
+                        color = LucyPrimary,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(24.dp))
 
                 // Field 0: Nama Lengkap
@@ -170,6 +195,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = placeBirthdayDateInput,
                         onValueChange = { placeBirthdayDateInput = it },
+                        placeholder = { Text("Contoh: Palembang, 12 Mei 2004", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -261,6 +287,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = universityInput,
                         onValueChange = { universityInput = it },
+                        placeholder = { Text("Contoh: Universitas Sriwijaya", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -323,11 +350,12 @@ fun ProfileScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Save Data Button with Validation
+                // Save Data Button with Validation & Auth Prefs Sync
                 Button(
                     onClick = {
                         val cleanName = nameInput.trim()
                         val cleanEmail = emailInput.trim()
+                        val oldEmail = userSession.email.trim()
                         when {
                             cleanName.isBlank() -> {
                                 saveErrorMessage = "Gagal menyimpan: Nama lengkap tidak boleh kosong."
@@ -339,9 +367,24 @@ fun ProfileScreen(
                             }
                             else -> {
                                 try {
+                                    // Sync updated name & email credentials in lucy_auth_prefs
+                                    val prefs = context.getSharedPreferences("lucy_auth_prefs", Context.MODE_PRIVATE)
+                                    val editor = prefs.edit()
+                                    if (oldEmail.isNotBlank() && oldEmail != cleanEmail) {
+                                        val existingPass = prefs.getString("pass_$oldEmail", null)
+                                        if (existingPass != null) {
+                                            editor.putString("pass_$cleanEmail", existingPass)
+                                            editor.remove("pass_$oldEmail")
+                                        }
+                                        editor.remove("name_$oldEmail")
+                                    }
+                                    editor.putString("name_$cleanEmail", cleanName)
+                                    editor.apply()
+
                                     val combinedAcademicContext = listOf(majorInput.trim(), researchFocusInput.trim())
                                         .filter { it.isNotBlank() }
                                         .joinToString(" — ")
+
                                     onSaveData(
                                         cleanName,
                                         placeBirthdayDateInput.trim(),
@@ -387,10 +430,25 @@ fun ProfileScreen(
                     color = LucyTextPrimary
                 )
                 Text(
-                    text = "Keluar akan menghapus sesi aktif terenkripsi dari perangkat ini.",
+                    text = "Ubah password terenkripsi atau reset sesi aktif dari perangkat ini.",
                     fontSize = 12.sp,
                     color = LucyTextSecondary,
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                )
+
+                Text(
+                    text = "Ubah Password Akun",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = LucyPrimary,
+                    modifier = Modifier
+                        .clickable { showChangePasswordDialog = true }
+                        .padding(vertical = 4.dp)
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 10.dp),
+                    color = LucyBorder
                 )
 
                 Text(
@@ -398,7 +456,9 @@ fun ProfileScreen(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFD32F2F),
-                    modifier = Modifier.clickable { showLogoutConfirmDialog = true }
+                    modifier = Modifier
+                        .clickable { showLogoutConfirmDialog = true }
+                        .padding(vertical = 4.dp)
                 )
             }
         }
@@ -406,9 +466,20 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(24.dp))
     }
 
+    if (showChangePasswordDialog) {
+        ChangePasswordDialog(
+            email = userSession.email,
+            onDismiss = { showChangePasswordDialog = false },
+            onPasswordChanged = {
+                showChangePasswordDialog = false
+                Toast.makeText(context, "Password akun berhasil diperbarui!", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
     if (showLogoutConfirmDialog) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = { showLogoutConfirmDialog = false }) {
-            androidx.compose.material3.Surface(
+        Dialog(onDismissRequest = { showLogoutConfirmDialog = false }) {
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = LucySurface
@@ -430,7 +501,7 @@ fun ProfileScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        androidx.compose.material3.OutlinedButton(
+                        OutlinedButton(
                             onClick = { showLogoutConfirmDialog = false },
                             modifier = Modifier
                                 .weight(1f)
@@ -461,8 +532,8 @@ fun ProfileScreen(
     }
 
     if (showLogoutSuccessDialog) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = { }) {
-            androidx.compose.material3.Surface(
+        Dialog(onDismissRequest = { }) {
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 color = LucySurface
@@ -492,6 +563,136 @@ fun ProfileScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
                     ) {
                         Text("OK", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ChangePasswordDialog(
+    email: String,
+    onDismiss: () -> Unit,
+    onPasswordChanged: () -> Unit
+) {
+    val context = LocalContext.current
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = LucySurface
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = "Ubah Password",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = LucyTextPrimary
+                )
+                Text(
+                    text = "Akun: $email",
+                    fontSize = 12.sp,
+                    color = LucyTextSecondary,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+                )
+
+                OutlinedTextField(
+                    value = newPassword,
+                    onValueChange = {
+                        newPassword = it
+                        errorMessage = null
+                    },
+                    label = { Text("Password Baru (min. 6 karakter)") },
+                    leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                                contentDescription = null
+                            )
+                        }
+                    },
+                    isError = errorMessage != null && newPassword.length < 6,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = LucyPrimary,
+                        unfocusedBorderColor = LucyBorder
+                    )
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = confirmPassword,
+                    onValueChange = {
+                        confirmPassword = it
+                        errorMessage = null
+                    },
+                    label = { Text("Konfirmasi Password Baru") },
+                    leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                    isError = errorMessage != null && confirmPassword != newPassword,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = LucyPrimary,
+                        unfocusedBorderColor = LucyBorder
+                    )
+                )
+
+                if (errorMessage != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = errorMessage!!,
+                        color = Color(0xFFD32F2F),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Batal", color = LucyTextSecondary)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            when {
+                                newPassword.length < 6 -> {
+                                    errorMessage = "Password baru minimal 6 karakter."
+                                }
+                                newPassword != confirmPassword -> {
+                                    errorMessage = "Konfirmasi password tidak cocok."
+                                }
+                                else -> {
+                                    val prefs = context.getSharedPreferences("lucy_auth_prefs", Context.MODE_PRIVATE)
+                                    val encryptedPass = SecurityManager.encryptData(newPassword)
+                                    val editor = prefs.edit()
+                                    editor.putString("pass_${email.trim()}", encryptedPass)
+                                    editor.apply()
+                                    onPasswordChanged()
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = LucySkyBlue)
+                    ) {
+                        Text("Simpan", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
