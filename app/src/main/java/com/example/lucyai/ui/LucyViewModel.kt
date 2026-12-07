@@ -237,17 +237,24 @@ class LucyViewModel(application: Application) : AndroidViewModel(application) {
         university: String,
         email: String
     ) {
-        viewModelScope.launch(exceptionHandler) {
-            val current = _currentSession.value ?: UserSession()
-            val updated = current.copy(
-                name = name.ifBlank { current.name },
-                placeBirthdayDate = placeBirthdayDate,
-                major = major,
-                university = university,
-                email = email
-            )
-            _currentSession.value = updated
-            repository.saveUserProfile(updated)
+       viewModelScope.launch(exceptionHandler) {
+        val current = _currentSession.value ?: UserSession(
+            id = 1,
+            name = name,
+            placeBirthdayDate = placeBirthdayDate,
+            major = major,
+            university = university,
+            email = email
+        )
+        val updatedSession = current.copy(
+            name = name,
+            placeBirthdayDate = placeBirthdayDate,
+            major = major,
+            university = university,
+            email = email
+        )
+        _currentSession.value = updatedSession
+        repository.saveUserSession(updatedSession)
         }
     }
 
