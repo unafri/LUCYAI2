@@ -2,7 +2,7 @@ name: Build LUCYAI2 Debug APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ gading ]
   workflow_dispatch:
 
 jobs:
