@@ -76,13 +76,13 @@ fun ProfileScreen(
     val context = LocalContext.current
 
     // Split saved major into Major & Research Focus if formatted with " — "
-    val savedMajorParts = userSession.major.split(" — ", limit = 2)
-    var nameInput by remember(userSession) { mutableStateOf(userSession.name) }
-    var placeBirthdayDateInput by remember(userSession) { mutableStateOf(userSession.placeBirthdayDate) }
-    var majorInput by remember(userSession) { mutableStateOf(savedMajorParts.getOrElse(0) { "" }) }
-    var researchFocusInput by remember(userSession) { mutableStateOf(savedMajorParts.getOrElse(1) { "" }) }
-    var universityInput by remember(userSession) { mutableStateOf(userSession.university) }
-    var emailInput by remember(userSession) { mutableStateOf(userSession.email) }
+    val savedMajorParts = remember(userSession.email) { userSession.major.split(" — ", limit = 2) }
+    var nameInput by remember(userSession.email) { mutableStateOf(userSession.name) }
+    var placeBirthdayDateInput by remember(userSession.email) { mutableStateOf(userSession.placeBirthdayDate) }
+    var majorInput by remember(userSession.email) { mutableStateOf(savedMajorParts.getOrElse(0) { "" }) }
+    var researchFocusInput by remember(userSession.email) { mutableStateOf(savedMajorParts.getOrElse(1) { "" }) }
+    var universityInput by remember(userSession.email) { mutableStateOf(userSession.university) }
+    var emailInput by remember(userSession.email) { mutableStateOf(userSession.email) }
 
     var saveErrorMessage by remember { mutableStateOf<String?>(null) }
     var saveSuccessMessage by remember { mutableStateOf<String?>(null) }
