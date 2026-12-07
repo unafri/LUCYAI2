@@ -607,6 +607,9 @@ fun RegisterScreen(
                                     val prefs = context.getSharedPreferences("lucy_auth_prefs", Context.MODE_PRIVATE)
                                     val encryptedPass = SecurityManager.encryptData(passwordInput)
                                     prefs.edit().putString("pass_$cleanEmail", encryptedPass).apply()
+                                    .putString("pass_$cleanEmail", encryptedPass)
+                                    .putString("name_$cleanEmail", cleanName)
+                                    .apply()
 
                                     onRegisterSuccess(cleanName, cleanEmail)
                                     Toast.makeText(context, "Pendaftaran berhasil! Selamat datang $cleanName", Toast.LENGTH_SHORT).show()
