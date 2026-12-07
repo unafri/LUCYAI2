@@ -281,11 +281,17 @@ fun LoginScreen(
                                     val prefs = context.getSharedPreferences("lucy_auth_prefs", Context.MODE_PRIVATE)
                                     val savedEncryptedPass = prefs.getString("pass_$finalEmail", null)
 
-                                    if (savedEncryptedPass != null && SecurityManager.decryptData(savedEncryptedPass) != passwordInput) {
+                                    when {
+                                    savedEncryptedPass == null -> {
+                                        loginError = "Akun $finalEmail belum terdaftar. Silakan klik Daftar terlebih dahulu."
+                                    }
+                                    SecurityManager.decryptData(savedEncryptedPass) != passwordInput -> {
                                         loginError = "Password salah untuk akun $finalEmail."
-                                    } else {
+                                    }
+                                    else -> {
                                         loginError = null
-                                        val finalName = cleanInput.substringBefore("@").replace(".", " ")
+                                        val savedName = prefs.getString("name_$finalEmail", null)
+                                        val finalName = savedName ?: cleanInput.substringBefore("@").replace(".", " ")
                                         onLoginSuccess(finalName, finalEmail)
                                         Toast.makeText(context, "Masuk sebagai $finalName", Toast.LENGTH_SHORT).show()
                                     }
