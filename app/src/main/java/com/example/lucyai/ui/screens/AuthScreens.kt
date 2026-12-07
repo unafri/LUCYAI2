@@ -22,15 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -38,6 +33,8 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +60,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.lucyai.security.SecurityManager
 import com.example.lucyai.ui.theme.LucyBackground
 import com.example.lucyai.ui.theme.LucyBorder
 import com.example.lucyai.ui.theme.LucyPrimary
@@ -102,14 +101,13 @@ fun LoginScreen(
     val context = LocalContext.current
 
     var nameInput by remember { mutableStateOf("") }
-    var emailInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var loginError by remember { mutableStateOf<String?>(null) }
 
     var showGoogleDeviceDialog by remember { mutableStateOf(false) }
     var showFacebookDeviceDialog by remember { mutableStateOf(false) }
-    var showForgotPasswordDialog by remember { mutableStateOf(false) } // baru
+    var showForgotPasswordDialog by remember { mutableStateOf(false) }
 
     val googleAccountPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -202,12 +200,15 @@ fun LoginScreen(
                 ) {
                     OutlinedTextField(
                         value = nameInput,
-                        onValueChange = { nameInput = it },
+                        onValueChange = {
+                            nameInput = it
+                            loginError = null
+                        },
                         placeholder = { Text("Masukkan email/username Anda", color = LucyTextSecondary) },
                         leadingIcon = {
                             Icon(Icons.Filled.Person, contentDescription = null, tint = LucyTextSecondary)
                         },
-                        isError = loginError != null && nameInput.isBlank(), // ini baru
+                        isError = loginError != null && nameInput.isBlank(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -221,8 +222,11 @@ fun LoginScreen(
 
                     OutlinedTextField(
                         value = passwordInput,
-                        onValueChange = { passwordInput = it },
-                        placeholder = { Text("Masukkan password Anda", color = LucyTextSecondary) },
+                        onValueChange = {
+                            passwordInput = it
+                            loginError = null
+                        },
+                        placeholder = { Text("Masukkan password Anda (min. 6 karakter)", color = LucyTextSecondary) },
                         leadingIcon = {
                             Icon(Icons.Filled.Lock, contentDescription = null, tint = LucyTextSecondary)
                         },
@@ -235,7 +239,7 @@ fun LoginScreen(
                                 )
                             }
                         },
-                        isError = loginError != null && passwordInput.length <6, // ini baru
+                        isError = loginError != null && passwordInput.length < 6,
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -246,17 +250,46 @@ fun LoginScreen(
                         )
                     )
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    if (loginError != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = loginError!!,
+                            color = Color(0xFFD32F2F),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     Button(
                         onClick = {
-                            if (nameInput.isBlank() || passwordInput.isBlank()) {
-                                Toast.makeText(context, "Username/Email dan Password wajib diisi!", Toast.LENGTH_SHORT).show()
-                            } else {
-                                val finalName = nameInput.substringBefore("@").replace(".", " ")
-                                val finalEmail = if (nameInput.contains("@")) nameInput else "$nameInput@gmail.com"
-                                onLoginSuccess(finalName, finalEmail)
-                                Toast.makeText(context, "Masuk sebagai $finalName", Toast.LENGTH_SHORT).show()
+                            val cleanInput = nameInput.trim()
+                            when {
+                                cleanInput.isBlank() -> {
+                                    loginError = "Email atau username tidak boleh kosong."
+                                }
+                                cleanInput.contains("@") && !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanInput).matches() -> {
+                                    loginError = "Format alamat email tidak valid."
+                                }
+                                passwordInput.length < 6 -> {
+                                    loginError = "Password minimal harus 6 karakter."
+                                }
+                                else -> {
+                                    val finalEmail = if (cleanInput.contains("@")) cleanInput else "$cleanInput@gmail.com"
+                                    val prefs = context.getSharedPreferences("lucy_auth_prefs", Context.MODE_PRIVATE)
+                                    val savedEncryptedPass = prefs.getString("pass_$finalEmail", null)
+
+                                    if (savedEncryptedPass != null && SecurityManager.decryptData(savedEncryptedPass) != passwordInput) {
+                                        loginError = "Password salah untuk akun $finalEmail."
+                                    } else {
+                                        loginError = null
+                                        val finalName = cleanInput.substringBefore("@").replace(".", " ")
+                                        onLoginSuccess(finalName, finalEmail)
+                                        Toast.makeText(context, "Masuk sebagai $finalName", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             }
                         },
                         modifier = Modifier
@@ -390,6 +423,7 @@ fun LoginScreen(
                 showForgotPasswordDialog = false
                 nameInput = email
                 passwordInput = newPassword
+                loginError = null
                 Toast.makeText(context, "Password berhasil diperbarui! Silakan klik Masuk.", Toast.LENGTH_LONG).show()
             }
         )
@@ -463,12 +497,15 @@ fun RegisterScreen(
                 ) {
                     OutlinedTextField(
                         value = nameInput,
-                        onValueChange = { nameInput = it },
-                        placeholder = { Text("Masukkan nama Anda", color = LucyTextSecondary) },
+                        onValueChange = {
+                            nameInput = it
+                            registerError = null
+                        },
+                        placeholder = { Text("Masukkan nama lengkap Anda", color = LucyTextSecondary) },
                         leadingIcon = {
                             Icon(Icons.Filled.Person, contentDescription = null, tint = LucyTextSecondary)
                         },
-                        isError = registerError != null && nameInput.isBlank(), // ini baru
+                        isError = registerError != null && nameInput.trim().length < 2,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -482,12 +519,15 @@ fun RegisterScreen(
 
                     OutlinedTextField(
                         value = emailInput,
-                        onValueChange = { emailInput = it },
+                        onValueChange = {
+                            emailInput = it
+                            registerError = null
+                        },
                         placeholder = { Text("username@gmail.com", color = LucyTextSecondary) },
                         leadingIcon = {
                             Icon(Icons.Filled.Email, contentDescription = null, tint = LucyTextSecondary)
                         },
-                        isError = registerError != null && !android.util.Patterns.EMAIL_ADDRESS.matcher(emailInput.trim()).matches(), // ini baru
+                        isError = registerError != null && !android.util.Patterns.EMAIL_ADDRESS.matcher(emailInput.trim()).matches(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -501,8 +541,11 @@ fun RegisterScreen(
 
                     OutlinedTextField(
                         value = passwordInput,
-                        onValueChange = { passwordInput = it },
-                        placeholder = { Text("Masukkan password Anda", color = LucyTextSecondary) },
+                        onValueChange = {
+                            passwordInput = it
+                            registerError = null
+                        },
+                        placeholder = { Text("Buat password (min. 6 karakter)", color = LucyTextSecondary) },
                         leadingIcon = {
                             Icon(Icons.Filled.Lock, contentDescription = null, tint = LucyTextSecondary)
                         },
@@ -515,7 +558,7 @@ fun RegisterScreen(
                                 )
                             }
                         },
-                        isError = registerError != null && passwordInput.length < 6, // ini baru
+                        isError = registerError != null && passwordInput.length < 6,
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -526,15 +569,42 @@ fun RegisterScreen(
                         )
                     )
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    if (registerError != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = registerError!!,
+                            color = Color(0xFFD32F2F),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     Button(
                         onClick = {
-                            if (nameInput.isBlank() || emailInput.isBlank() || passwordInput.isBlank()) {
-                                Toast.makeText(context, "Nama, Email, dan Password wajib diisi!", Toast.LENGTH_SHORT).show()
-                            } else {
-                                onRegisterSuccess(nameInput, emailInput)
-                                Toast.makeText(context, "Pendaftaran berhasil! Selamat datang $nameInput", Toast.LENGTH_SHORT).show()
+                            val cleanName = nameInput.trim()
+                            val cleanEmail = emailInput.trim()
+                            when {
+                                cleanName.length < 2 -> {
+                                    registerError = "Nama lengkap minimal 2 karakter."
+                                }
+                                !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() -> {
+                                    registerError = "Masukkan alamat email yang valid (contoh: nama@univ.ac.id)."
+                                }
+                                passwordInput.length < 6 -> {
+                                    registerError = "Password minimal harus 6 karakter."
+                                }
+                                else -> {
+                                    registerError = null
+                                    val prefs = context.getSharedPreferences("lucy_auth_prefs", Context.MODE_PRIVATE)
+                                    val encryptedPass = SecurityManager.encryptData(passwordInput)
+                                    prefs.edit().putString("pass_$cleanEmail", encryptedPass).apply()
+
+                                    onRegisterSuccess(cleanName, cleanEmail)
+                                    Toast.makeText(context, "Pendaftaran berhasil! Selamat datang $cleanName", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         },
                         modifier = Modifier
@@ -981,9 +1051,8 @@ fun ForgotPasswordDialog(
                                     errorMessage = "Konfirmasi password tidak cocok."
                                 }
                                 else -> {
-                                    // Save encrypted/hashed password locally for the account
                                     val prefs = context.getSharedPreferences("lucy_auth_prefs", Context.MODE_PRIVATE)
-                                    val encryptedPass = com.example.lucyai.security.SecurityManager.encryptData(newPasswordInput)
+                                    val encryptedPass = SecurityManager.encryptData(newPasswordInput)
                                     prefs.edit().putString("pass_$cleanEmail", encryptedPass).apply()
                                     onPasswordReset(cleanEmail, newPasswordInput)
                                 }
