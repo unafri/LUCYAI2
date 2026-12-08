@@ -94,7 +94,7 @@ fun JournalListScreen(
 
     val context = LocalContext.current
 
-    // Smart Flexible Filtering
+    // Local filtering & sorting
     val filteredJournals = journals.filter { journal ->
         val matchKey = searchInput.isBlank() ||
                 journal.title.contains(searchInput, ignoreCase = true) ||
@@ -103,43 +103,14 @@ fun JournalListScreen(
                 journal.doi.contains(searchInput, ignoreCase = true)
 
         val matchYear = currentFilter.selectedYear == null || journal.year == currentFilter.selectedYear
-
-        val matchCat = currentFilter.selectedCategory.isNullOrBlank() ||
-                journal.category.contains(currentFilter.selectedCategory, ignoreCase = true) ||
-                currentFilter.selectedCategory.contains(journal.category, ignoreCase = true) ||
-                (currentFilter.selectedCategory.contains("Ekonomi", ignoreCase = true) && (journal.category.contains("Ekonomi", ignoreCase = true) || journal.category.contains("Bisnis", ignoreCase = true) || journal.category.contains("Manajemen", ignoreCase = true))) ||
-                (currentFilter.selectedCategory.contains("Sistem Informasi", ignoreCase = true) && (journal.category.contains("Sistem", ignoreCase = true) || journal.category.contains("Komputer", ignoreCase = true) || journal.category.contains("Teknologi", ignoreCase = true)))
-
-        val matchLang = currentFilter.selectedLanguage.isNullOrBlank() ||
-                journal.language.contains(currentFilter.selectedLanguage, ignoreCase = true) ||
-                currentFilter.selectedLanguage.contains(journal.language, ignoreCase = true)
-
-        val matchCred = when {
-            currentFilter.selectedCredibility.isNullOrBlank() -> true
-            currentFilter.selectedCredibility.equals("Di Bawah Standar", ignoreCase = true) -> {
-                journal.credibilityIndex.contains("Di Bawah Standar", ignoreCase = true) ||
-                journal.credibilityIndex.contains("SINTA 5", ignoreCase = true) ||
-                journal.credibilityIndex.contains("SINTA 6", ignoreCase = true) ||
-                journal.credibilityIndex.contains("Unindexed", ignoreCase = true)
-            }
-            else -> journal.credibilityIndex.contains(currentFilter.selectedCredibility, ignoreCase = true)
-        }
+        val matchCat = currentFilter.selectedCategory == null || journal.category.contains(currentFilter.selectedCategory, ignoreCase = true) || currentFilter.selectedCategory.contains(journal.category, ignoreCase = true)
+        val matchLang = currentFilter.selectedLanguage == null || journal.language.contains(currentFilter.selectedLanguage, ignoreCase = true)
+        val matchCred = currentFilter.selectedCredibility == null || journal.credibilityIndex.contains(currentFilter.selectedCredibility, ignoreCase = true)
 
         matchKey && matchYear && matchCat && matchLang && matchCred
     }.let { list ->
         if (sortDescending) list.sortedByDescending { it.year } else list.sortedBy { it.year }
     }
-
-    // Real 10-Item Pagination
-    var currentPage by remember { mutableStateOf(1) }
-    val itemsPerPage = 10
-    val totalPages = maxOf(1, (filteredJournals.size + itemsPerPage - 1) / itemsPerPage)
-
-    if (currentPage > totalPages) {
-        currentPage = totalPages
-    }
-
-    val pagedJournals = filteredJournals.drop((currentPage - 1) * itemsPerPage).take(itemsPerPage)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -248,10 +219,10 @@ fun JournalListScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Journal List Cards (10 Items Per Page)
-            if (pagedJournals.isNotEmpty()) {
+            // Journal List Cards
+            if (filteredJournals.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pagedJournals.forEach { journal ->
+                    filteredJournals.forEach { journal ->
                         JournalItemCard(
                             journal = journal,
                             onDetailClick = { selectedJournalDetail = journal },
@@ -295,54 +266,10 @@ fun JournalListScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
-            // Real Interactive 10-Item Pagination Bar
-            if (filteredJournals.isNotEmpty()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = LucySurface),
-                    border = BorderStroke(1.dp, LucyBorder)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(
-                            onClick = { if (currentPage > 1) currentPage-- },
-                            enabled = currentPage > 1,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Icon(Icons.Filled.ChevronLeft, contentDescription = "Sebelumnya", modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Prev", fontSize = 12.sp)
-                        }
-
-                        Text(
-                            text = "Halaman $currentPage dari $totalPages (${filteredJournals.size} Jurnal)",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = LucyTextPrimary
-                        )
-
-                        OutlinedButton(
-                            onClick = { if (currentPage < totalPages) currentPage++ },
-                            enabled = currentPage < totalPages,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Text("Next", fontSize = 12.sp)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(Icons.Filled.ChevronRight, contentDescription = "Selanjutnya", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-            }
+            // Pagination Controls
+            PaginationRow()
 
             Spacer(modifier = Modifier.height(24.dp))
         }
